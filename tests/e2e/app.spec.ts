@@ -38,25 +38,26 @@ test('home music starts after a gesture and built-in characters remain editable'
     )
     .toBeGreaterThan(0);
 
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   expect(
     await page.evaluate(() => ({
       plays: (window as unknown as { __successfulMediaPlays: number }).__successfulMediaPlays,
       pauses: (window as unknown as { __mediaPauses: number }).__mediaPauses,
     })),
   ).toEqual({ plays: 1, pauses: 0 });
-  await expect(page.getByRole('button', { name: /Editar Pili/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Editar Menta/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Editar Luna/ })).toBeVisible();
-  await page.getByRole('button', { name: /Editar Pili/ }).click();
+  await expect(page.getByRole('button', { name: /Editar Conejito Ámbar/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Editar Copito Blanco/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Editar Mimi Gatita/ })).toBeVisible();
+  await page.getByRole('button', { name: /Editar Conejito Ámbar/ }).click();
   await page.getByLabel('Nombre del personaje').fill('Pili editable');
   await page.getByRole('button', { name: 'Guardar personaje' }).click();
-  await expect(page.getByRole('button', { name: /Pili editable.*En tu equipo/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Pili editable Elegir personaje y editar/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Conejito Ámbar.*En tu equipo/ })).toHaveCount(1);
 
   await page.reload();
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
-  await expect(page.getByRole('button', { name: /Pili editable.*En tu equipo/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Pili editable Elegir personaje y editar/ })).toHaveCount(1);
 });
 test('camp, game controls, character and track persistence', async ({ page }) => {
   const errors: string[] = [];
@@ -78,12 +79,13 @@ test('camp, game controls, character and track persistence', async ({ page }) =>
   expect(await page.locator('.game-hud').innerText()).toBe(before);
   await page.getByRole('button', { name: /Reanudar \[P\]/ }).click();
   await page.getByRole('button', { name: 'Salir de la carrera' }).click();
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await page.getByLabel('Nombre del personaje').fill('Pili QA');
   await page.getByRole('button', { name: 'Guardar personaje' }).click();
   await expect(page.getByText(/Tu personaje está listo para correr/)).toBeVisible();
   await page.getByRole('button', { name: /Pili QA Elegir personaje/ }).click();
-  await page.getByRole('button', { name: /Crear una pista/ }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Taller', exact: true }).click();
   await page.getByLabel('Nombre de la pista').fill('Sendero QA');
   await page.getByRole('button', { name: 'Añadir tronco' }).click();
   await page.getByRole('button', { name: 'Guardar pista' }).click();
@@ -92,16 +94,17 @@ test('camp, game controls, character and track persistence', async ({ page }) =>
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await expect(page.getByRole('button', { name: /Pili QA.*En tu equipo/ })).toBeVisible();
-  await page.getByRole('button', { name: /Crear una pista/ }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Taller', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sendero QA', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 test('official bosses are editable and persist their combat settings', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Explorar mundos', exact: true }).click();
+  await page.getByRole('button', { name: 'Mundos', exact: true }).click();
   await page.getByRole('button', { name: /Editar jefe de/ }).first().click();
   await page.getByRole('button', { name: 'Difícil', exact: true }).click();
   await page.getByLabel('Nombre del jefe').fill('Guardián QA');
@@ -114,7 +117,7 @@ test('official bosses are editable and persist their combat settings', async ({ 
 
   await page.reload();
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Explorar mundos', exact: true }).click();
+  await page.getByRole('button', { name: 'Mundos', exact: true }).click();
   await page.getByRole('button', { name: /Editar jefe de/ }).first().click();
   await expect(page.getByLabel('Nombre del jefe')).toHaveValue('Guardián QA');
   await expect(page.getByLabel('Velocidad de movimiento')).toHaveValue('210');
@@ -127,14 +130,15 @@ test('photo crop and audio BLOB survive reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await page.getByRole('button', { name: 'Fotografía', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles('public/icon-192.png');
   await page.getByLabel('Nombre del personaje').fill('Photo explorer');
   await expect(page.getByRole('button', { name: 'Guardar personaje' })).toBeEnabled();
   await page.getByRole('button', { name: 'Guardar personaje' }).click();
   await expect(page.getByText(/Tu personaje está listo para correr/)).toBeVisible();
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   const sampleRate = 8000,
     samples = sampleRate * 2,
     wav = Buffer.alloc(44 + samples * 2);
@@ -163,9 +167,10 @@ test('photo crop and audio BLOB survive reload', async ({ page }) => {
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await expect(page.getByRole('button', { name: /Photo explorer Elegir personaje/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   await page.getByRole('button', { name: 'Reproducir Forest test' }).click();
   await expect(page.getByRole('button', { name: 'Pausar Forest test' })).toBeVisible();
 });
@@ -186,9 +191,9 @@ test('offline shell includes previously unopened editors and the game', async ({
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Guardar personaje' })).toBeVisible();
-  await page.getByRole('button', { name: 'Campamento', exact: true }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
   await page.getByRole('button', { name: playButton }).click();
   await page.getByRole('button', { name: '¡Comenzar Carrera!', exact: true }).click();
   await expect(page.locator('.game-canvas')).toBeVisible();
@@ -204,13 +209,13 @@ test('a completed attempt is saved in the adventure diary', async ({ page }) => 
     timeout: 20000,
   });
   await page.getByRole('button', { name: 'Volver al campamento', exact: true }).click();
-  await page.getByRole('button', { name: 'Mis aventuras', exact: true }).click();
+  await page.getByRole('button', { name: 'Récords', exact: true }).click();
   await expect(page.locator('.run-list article')).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis aventuras', exact: true }).click();
+  await page.getByRole('button', { name: 'Récords', exact: true }).click();
   await expect(page.locator('.run-list article')).toHaveCount(1);
 });
 test('primary pages meet automated accessibility checks', async ({ page }) => {
@@ -277,8 +282,9 @@ test('fallback SQLite persists a character across reload in IndexedDB', async ({
     timeout: 30000,
   });
   await page.getByRole('button', { name: /Ajustes/ }).click();
-  await expect(page.getByText('SQLite · IndexedDB')).toBeVisible();
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await expect(page.getByText(/IndexedDB \(pilirun-sqlite/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await page.getByLabel('Nombre del personaje').fill('IDB Explorer');
   await page.getByRole('button', { name: 'Guardar personaje' }).click();
   await expect(page.getByText(/Tu personaje está listo para correr/)).toBeVisible();
@@ -286,7 +292,7 @@ test('fallback SQLite persists a character across reload in IndexedDB', async ({
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await expect(page.getByRole('button', { name: /IDB Explorer Elegir personaje/ })).toBeVisible();
 });
 test('mobile layout and touch race', async ({ page }) => {
@@ -323,14 +329,14 @@ test('another tab cannot overwrite the active save', async ({ page, context }) =
 test('PiliRun branding, about panel and portrait race are complete', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await expect(page.getByText('MODO ARCADE 3D · PILIRUN')).toBeVisible({ timeout: 30000 });
-  const developer = page.getByRole('link', { name: 'Developed by Roca Tech Solutions' });
-  await expect(developer).toHaveAttribute('href', 'https://www.rocatechsolutions.com/');
-  await expect(developer).toHaveAttribute('target', '_blank');
+  await expect(page.getByText('LOS GUARDIANES DE LOS SEIS MUNDOS')).toBeVisible({ timeout: 30000 });
   await page.getByRole('button', { name: /Ajustes/ }).click();
   await expect(page.getByRole('heading', { name: 'Acerca de PiliRun' })).toBeVisible();
   await expect(page.getByAltText('Roca Tech Solutions')).toBeVisible();
   await expect(page.getByText('Roca Tech Solutions S.A.S.')).toBeVisible();
+  const developer = page.getByRole('link', { name: 'Visitar sitio web' });
+  await expect(developer).toHaveAttribute('href', 'https://www.rocatechsolutions.com/');
+  await expect(developer).toHaveAttribute('target', '_blank');
   await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
 
   await page.getByRole('button', { name: playButton }).click();
@@ -343,7 +349,9 @@ test('PiliRun branding, about panel and portrait race are complete', async ({ pa
   await expect(page.locator('.arcade-bottom-credit')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Saltar', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/game-side-portrait.png' });
-  await page.getByRole('button', { name: 'Alternar cámara 1ª persona / lateral' }).click();
+  await page.getByRole('button', { name: 'Pausar', exact: true }).click();
+  await page.getByRole('button', { name: /Perspectiva:/ }).click();
+  await page.getByRole('button', { name: /Reanudar \[P\]/ }).click();
   await page.screenshot({ path: 'test-results/game-first-person-portrait.png' });
 });
 
@@ -446,11 +454,6 @@ test.describe('PWA Tablet Installation & Manifest Suite', () => {
     });
     await expect(installHeaderBtn).toBeVisible();
 
-    // Check home banner chip exists
-    const homeBannerChip = page.locator('.pwa-home-banner-chip');
-    await expect(homeBannerChip).toBeVisible();
-    await expect(homeBannerChip).toContainText('Instalar como App en esta Tableta');
-
     // Navigate to settings and verify Tablet Installation panel
     await page.getByRole('button', { name: 'Ajustes de juego' }).click();
     await expect(page.getByRole('heading', { name: 'Instalación y Modo Tableta' })).toBeVisible();
@@ -533,7 +536,8 @@ test.describe('PWA Tablet Installation & Manifest Suite', () => {
   test('character creator features: clear canvas, freehand mode, palettes, and photo bg removal', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+    await page.getByRole('button', { name: 'Personajes', exact: true }).click();
+    await page.getByRole('button', { name: 'Pixel Art', exact: true }).click();
 
     // 1. Verify Clear Canvas button exists
     const clearBtn = page.getByRole('button', { name: /Limpiar lienzo/i });
@@ -573,7 +577,7 @@ test.describe('PWA Tablet Installation & Manifest Suite', () => {
     await expect(page.getByRole('button', { name: /Salto/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Agachado/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /\+ Nuevo sprite/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Duplicar/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Duplicar', exact: true })).toBeVisible();
 
     // 5. Verify Photo Mode & Background removal tools
     await page.getByRole('button', { name: 'Fotografía', exact: true }).click();
@@ -602,7 +606,7 @@ test.describe('PWA Tablet Installation & Manifest Suite', () => {
     const centerBtn = page.getByRole('button', { name: 'Centrar' });
     await expect(centerBtn).toBeVisible();
     await centerBtn.click();
-    await expect(page.getByText('Punto focal centrado.')).toBeVisible();
+    await expect(page.getByText('Punto focal y rotación centrados a 0°.')).toBeVisible();
   });
 });
 

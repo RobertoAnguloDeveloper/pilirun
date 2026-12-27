@@ -28,7 +28,7 @@ test('long music imports fully, overrides a built-in world, resumes and remains 
   });
   await page.goto('/');
   await expect(page.getByRole('button', { name: /JUGAR AHORA|Vamos a correr/i })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   for (const duration of [181, 600, 3600]) {
     const file = testInfo.outputPath(`Long ${duration}.wav`);
     await writeFile(file, wav(duration));
@@ -38,7 +38,8 @@ test('long music imports fully, overrides a built-in world, resumes and remains 
     await expect(page.getByRole('button', { name: `Reproducir Long ${duration}`, exact: true })).toBeVisible({ timeout: 30000 });
   }
   expect(await page.evaluate(() => (window as unknown as { fullDecodes: number }).fullDecodes)).toBe(0);
-  await page.getByRole('button', { name: 'Explorar mundos', exact: true }).click();
+  await page.getByRole('button', { name: 'Cerrar y volver al juego' }).click();
+  await page.getByRole('button', { name: 'Mundos', exact: true }).click();
   const worldCount = await page.locator('.world-card').count();
   await page.getByTitle('Configurar música para este nivel y jefe').first().click();
   const value = await page.getByLabel('Música del Nivel (Recorrido)', { exact: true }).locator('option').filter({ hasText: 'Long 600' }).getAttribute('value');

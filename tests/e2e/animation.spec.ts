@@ -8,10 +8,11 @@ test('custom animation review, reorder, replace and individual save survive relo
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('button', { name: /Vamos a correr|JUGAR AHORA/i })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
-  await page.getByRole('button', { name: /Generador SVG/i }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
+  await page.getByRole('button', { name: /Nuevo personaje/ }).click();
+  await page.getByRole('button', { name: /Generador SVG\/PNG/i }).click();
   await page.getByLabel('Nombre del personaje').fill('Frames QA');
-  const editor = page.getByRole('region', { name: 'Editor de animaciones' });
+  const editor = page.getByRole('region', { name: 'Editor de animaciones para niños' });
   const upload = editor.getByLabel('Añadir fotograma', { exact: true });
   const sprite = (color: string) => ({
     name: 'frame.svg',
@@ -21,18 +22,19 @@ test('custom animation review, reorder, replace and individual save survive relo
     ),
   });
   await upload.setInputFiles(sprite('#ff0000'));
-  await expect(editor.getByRole('button', { name: 'Fotograma 1', exact: true })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Foto número 1', exact: true })).toBeVisible();
   await upload.setInputFiles(sprite('#0000ff'));
-  const frames = editor.locator('.animation-frames img');
+  const frames = editor.locator('.kid-filmstrip-track img');
   await expect(frames).toHaveCount(2);
   const original = await frames.evaluateAll((images) =>
     images.map((image) => image.getAttribute('src')),
   );
   await editor.getByRole('button', { name: 'Mover antes', exact: true }).click();
   await expect(frames.first()).toHaveAttribute('src', original[1]!);
-  await editor.getByLabel('Reemplazar fotograma seleccionado').setInputFiles(sprite('#00ff00'));
+  await editor.locator('.kid-advanced-summary').click();
+  await editor.locator('.kid-advanced-content input[type="file"]').setInputFiles(sprite('#00ff00'));
   await expect(frames.first()).not.toHaveAttribute('src', original[1]!);
-  await editor.getByRole('button', { name: 'Fotograma 1', exact: true }).click();
+  await editor.getByRole('button', { name: 'Foto número 1', exact: true }).click();
   // The padded sprite's opaque feet finish at the preview's ground boundary.
   await expect
     .poll(() =>
@@ -44,56 +46,61 @@ test('custom animation review, reorder, replace and individual save survive relo
       }),
     )
     .toBe(true);
-  await editor.getByLabel('Posición de los pies (% de altura de la imagen)').fill('70');
-  await editor.getByLabel('Tamaño del fotograma (%)', { exact: true }).fill('150');
-  await editor.getByRole('button', { name: 'Guardar animación: Carrera', exact: true }).click();
+  await editor.getByLabel('Altura de apoyo de los pies (%):').fill('70');
+  for (let i = 0; i < 5; i++) {
+    await editor.getByRole('button', { name: /Más grande/ }).click();
+  }
+  await expect(editor.locator('.kid-size-label')).toContainText('150%');
+  await editor.getByRole('button', { name: /Guardar animación de Correr/ }).click();
   await expect(
     page.getByText('Animación guardada. Los otros movimientos conservan su secuencia.'),
   ).toBeVisible();
   const saved = await frames.first().getAttribute('src');
-  // Keep a draft change in Carrera; saving Salto must not persist it.
+  // Keep a draft change in Correr; saving Saltar must not persist it.
   await editor.getByRole('button', { name: 'Mover después', exact: true }).click();
-  await editor.getByLabel('Movimiento', { exact: true }).selectOption('jump');
+  await editor.getByRole('tab', { name: /Saltar/ }).click();
   await upload.setInputFiles(sprite('#ffff00'));
-  await editor
-    .getByRole('button', { name: 'Guardar animación: Salto / caída', exact: true })
-    .click();
+  await editor.getByRole('button', { name: /Guardar animación de Saltar/ }).click();
   await expect(
     page.getByText('Animación guardada. Los otros movimientos conservan su secuencia.'),
   ).toBeVisible();
-  for (const [movement, label] of [['idle', 'Reposo'], ['slide', 'Agachado / deslizamiento']]) {
-    await editor.getByLabel('Movimiento', { exact: true }).selectOption(movement);
+  for (const [tabName, saveLabel] of [
+    ['Parado', 'Parado'],
+    ['Deslizar', 'Deslizar'],
+  ]) {
+    await editor.getByRole('tab', { name: new RegExp(tabName) }).click();
     await upload.setInputFiles(sprite('#ff00ff'));
-    await editor.getByRole('button', { name: `Guardar animación: ${label}`, exact: true }).click();
-    await expect(editor.getByRole('button', { name: `Guardar animación: ${label}`, exact: true })).toBeEnabled();
+    await editor.getByRole('button', { name: new RegExp(`Guardar animación de ${saveLabel}`) }).click();
+    await expect(
+      page.getByText('Animación guardada. Los otros movimientos conservan su secuencia.'),
+    ).toBeVisible();
   }
   await page.reload();
   await expect(page.getByRole('button', { name: /Vamos a correr|JUGAR AHORA/i })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+  await page.getByRole('button', { name: 'Personajes', exact: true }).click();
   await page.getByRole('button', { name: 'Editar Frames QA', exact: true }).click();
   await expect(frames).toHaveCount(2);
   await expect(frames.first()).toHaveAttribute('src', saved!);
-  await expect(editor.getByLabel('Tamaño del fotograma (%)', { exact: true })).toHaveValue('150');
-  await editor.getByRole('button', { name: 'Fotograma 2', exact: true }).click();
-  await expect(editor.getByLabel('Tamaño del fotograma (%)', { exact: true })).toHaveValue('100');
-  await editor.getByRole('button', { name: 'Fotograma 1', exact: true }).click();
-  await expect(editor.getByLabel('Posición de los pies (% de altura de la imagen)')).toHaveValue('70');
-  for (const movement of ['idle', 'slide']) {
-    await editor.getByLabel('Movimiento', { exact: true }).selectOption(movement);
+  await expect(editor.locator('.kid-size-label')).toContainText('150%');
+  await editor.getByRole('button', { name: 'Foto número 2', exact: true }).click();
+  await expect(editor.locator('.kid-size-label')).toContainText('100%');
+  await editor.getByRole('button', { name: 'Foto número 1', exact: true }).click();
+  await editor.locator('.kid-advanced-summary').click();
+  await expect(editor.getByLabel('Altura de apoyo de los pies (%):')).toHaveValue('70');
+  for (const tabName of ['Parado', 'Deslizar', 'Saltar']) {
+    await editor.getByRole('tab', { name: new RegExp(tabName) }).click();
     await expect(frames).toHaveCount(1);
   }
-  await editor.getByLabel('Movimiento', { exact: true }).selectOption('jump');
-  await expect(frames).toHaveCount(1);
-  await editor.getByLabel('Movimiento', { exact: true }).selectOption('run');
-  await editor.getByRole('heading', { name: 'Editar animaciones' }).scrollIntoViewIfNeeded();
+  await editor.getByRole('tab', { name: /Correr/ }).click();
+  await editor.getByRole('heading', { name: /Crea cómo se mueve tu personaje/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/animation-editor-desktop.png', fullPage: true });
-  const accessibility = await new AxeBuilder({ page }).include('.animation-editor').analyze();
+  const accessibility = await new AxeBuilder({ page }).include('.kid-animation-editor').analyze();
   expect(accessibility.violations).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-  await editor.getByRole('heading', { name: 'Editar animaciones' }).scrollIntoViewIfNeeded();
+  await editor.getByRole('heading', { name: /Crea cómo se mueve tu personaje/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/animation-editor-mobile.png', fullPage: true });
   expect(errors).toEqual([]);
 });

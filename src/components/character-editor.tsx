@@ -904,17 +904,21 @@ export function CharacterEditor({
     }
   };
 
-  // Automatically load character into editor when 'selected' prop changes
+  // Load character into editor when 'selected' changes, never clobbering a new draft on save
+  const prevSelectedRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (selected) {
+    if (selected && selected !== prevSelectedRef.current) {
       const match = characters.find((c) => c.id === selected);
-      if (match && match.id !== editing.id) {
-        baseSpriteRef.current = null;
-        setEditing(match);
-        setMode(match.image || match.frames ? 'auto_sprite' : 'pixel');
-        setPhoto(undefined);
-        undo.current = [];
-        setFreeRotation(0);
+      if (match) {
+        prevSelectedRef.current = selected;
+        if (match.id !== editing.id) {
+          baseSpriteRef.current = null;
+          setEditing(match);
+          setMode(match.image || match.frames ? 'auto_sprite' : 'pixel');
+          setPhoto(undefined);
+          undo.current = [];
+          setFreeRotation(0);
+        }
       }
     }
   }, [selected, characters]);

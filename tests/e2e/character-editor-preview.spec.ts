@@ -7,7 +7,7 @@ test.describe('character editor preview responsiveness', () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/');
     await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+    await page.getByRole('button', { name: 'Personajes', exact: true }).click();
     await expect(page.getByText('VISTA PREVIA ANIMADA')).toBeVisible();
     await expect(page.getByRole('button', { name: /Pausar animación/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Corre', exact: true })).toBeVisible();
@@ -63,7 +63,7 @@ test.describe('character editor preview responsiveness', () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/');
     await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+    await page.getByRole('button', { name: 'Personajes', exact: true }).click();
     await expect(page.getByText('VISTA PREVIA ANIMADA')).toBeVisible();
 
     const previewAside = page.locator('aside.editor-sidebar');
@@ -75,7 +75,7 @@ test.describe('character editor preview responsiveness', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-    await page.getByRole('button', { name: 'Mis personajes', exact: true }).click();
+    await page.getByRole('button', { name: 'Personajes', exact: true }).click();
     await page.getByRole('button', { name: /Nuevo personaje/ }).click();
     await expect(page.getByText(/Lienzo en blanco listo/)).toBeVisible();
     await page.getByLabel('Nombre del personaje').fill('Sin dibujo');

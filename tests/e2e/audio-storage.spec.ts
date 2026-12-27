@@ -9,7 +9,7 @@ test('built-in music is seeded and plays from the compressed asset catalogue', a
   );
   await page.goto('/');
   await expect(page.getByRole('button', { name: /JUGAR AHORA|Vamos a correr/i })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   await expect(page.locator('.music-layout .count-badge')).toHaveText('11');
   await page.getByRole('button', { name: 'Reproducir Bounding Through The Blooms' }).click();
   const response = await audioResponse;
@@ -74,13 +74,13 @@ test('legacy SQLite audio remains playable and deletable after a schema upgrade'
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.reload();
   await expect(page.getByRole('button', { name: /JUGAR AHORA|Vamos a correr/i })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   await page.getByRole('button', { name: 'Reproducir Legacy WAV', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Pausar Legacy WAV', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Eliminar Legacy WAV', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reproducir Legacy WAV', exact: true })).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Mi música', exact: true }).click();
+  await page.getByRole('button', { name: 'Música', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reproducir Legacy WAV', exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
