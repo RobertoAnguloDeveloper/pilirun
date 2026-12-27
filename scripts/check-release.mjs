@@ -13,8 +13,13 @@ try {
     if (r.status() >= 400) console.log(r.status(), new URL(r.url()).pathname);
   });
   const failures = [];
+  let offline = false;
   context.on('requestfailed', r => {
-    if (r.failure()?.errorText !== 'net::ERR_ABORTED') failures.push(new URL(r.url()).pathname);
+    const path = new URL(r.url()).pathname;
+    const error = r.failure()?.errorText;
+    // The worker attempts an online navigation before serving its offline copy.
+    if (offline && r.serviceWorker() && path === '/' && error === 'net::ERR_INTERNET_DISCONNECTED') return;
+    if (error !== 'net::ERR_ABORTED') failures.push(path);
   });
   const first = await page.goto(origin);
   assert.equal(first.status(), 401);
@@ -73,6 +78,7 @@ try {
   await hero.selectOption('kuro');
   await page.getByLabel('Cerrar historia').click();
   await page.waitForTimeout(1500);
+  offline = true;
   await context.setOffline(true);
   await page.reload();
   await story.click();
