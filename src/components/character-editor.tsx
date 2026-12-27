@@ -1,4 +1,5 @@
 'use client';
+import {CHARACTERS} from '../lib/worlds';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -1390,7 +1391,7 @@ export function CharacterEditor({
       const hasPixelsNow = pixels.current.some((p) => p !== 'transparent');
       const character: Character = {
         ...editing,
-        id: editing.id || crypto.randomUUID(),
+        id: editing.id&&!CHARACTERS.some(c=>c.id===editing.id)?editing.id:crypto.randomUUID(),
         name: editing.name.trim(),
         scale: editing.scale ?? 1.0,
         pixels: hasPixelsNow ? pixels.current : undefined,
@@ -1419,7 +1420,7 @@ export function CharacterEditor({
       }
       const character: Character = {
         ...(existing ?? editing),
-        id: editing.id || crypto.randomUUID(), name: editing.name.trim(),
+        id: editing.id&&!CHARACTERS.some(c=>c.id===editing.id)?editing.id:crypto.randomUUID(), name: editing.name.trim(),
         frames: { ...(existing?.frames ?? editing.frames), [movement]: editing.frames?.[movement] },
         frameBaselines,
         frameScales: { ...(existing?.frameScales ?? editing.frameScales), [movement]: editing.frameScales?.[movement] },
@@ -1517,7 +1518,7 @@ export function CharacterEditor({
                     <Check size={13} /> En tu equipo
                   </>
                 ) : (
-                  'Elegir y editar'
+                  'Elegir personaje y editar'
                 )}
               </small>
             </button>

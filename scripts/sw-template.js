@@ -17,6 +17,9 @@ const CORE = [
   '/sqlite/index.mjs',
   '/sqlite/sqlite3.wasm',
   '/sqlite/sqlite3-opfs-async-proxy.js',
+  // Each worker reads vfs from its own response URL during initialization.
+  '/sqlite/sqlite3-opfs-async-proxy.js?vfs=opfs',
+  '/sqlite/sqlite3-opfs-async-proxy.js?vfs=opfs-wl',
   // Compressed background music (64 kbps mono MP3, ~1.2 MB each)
   '/assets/bmg/A_Window_Facing_West.mp3',
   '/assets/bmg/Bounding_Through_The_Blooms.mp3',
@@ -56,10 +59,21 @@ self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      // Cache independently: a missing optional asset must not reject the entire install.
-      const results = await Promise.allSettled(CORE.map((url) => cache.add(url)));
-      const missing = CORE.filter((_, index) => results[index].status === 'rejected');
-      if (missing.length) console.warn('PiliRun: offline assets unavailable', missing);
+      const missing=[];
+      const urls=[...new Set(CORE)];
+      let completed=0;
+      const report=async()=>{const clients=await self.clients?.matchAll({includeUncontrolled:true});for(const client of clients??[])client.postMessage({kind:'pili-download',completed,total:urls.length});};
+      for(let i=0;i<urls.length;i+=5){
+        await Promise.all(urls.slice(i,i+5).map(async url=>{
+          try{
+            if(url==='/' || !(await cache.keys?.(url))?.length) await cache.add(url);
+            completed++;
+          }catch{missing.push(url)}
+        }));
+        await report();
+      }
+      if(missing.length) console.warn('PiliRun: offline assets unavailable',missing);
+      if(missing.some(url=>url!=='/icon.svg'&&!url.startsWith('/screenshot-')))throw new Error('Descarga incompleta');
       // The first page is already loading before this worker controls it; cache its linked bundles too.
       const shell = await cache.match('/');
       const html = shell ? await shell.text() : '';
@@ -70,7 +84,7 @@ self.addEventListener('install', (event) =>
             .filter((path) => path.startsWith('/_next/')),
         ),
       ];
-      await Promise.allSettled(assets.map((url) => cache.add(url)));
+      await Promise.all(assets.filter(url=>!urls.includes(url)).map(url=>cache.add(url)));
     })(),
   ),
 );
@@ -83,23 +97,36 @@ self.addEventListener('activate', (event) =>
     })(),
   ),
 );
+self.addEventListener('message',event=>{
+  if(event.data!=='pili-check'&&event.data!=='pili-repair')return;
+  event.waitUntil((async()=>{
+    const cache=await caches.open(CACHE);
+    const keys=new Set((await cache.keys()).map(r=>r.url));
+    if(event.data==='pili-repair'){
+      for(const url of new Set(CORE)){
+        const href=new URL(url,self.location.origin).href;
+        if(keys.has(href))continue;
+        try{await cache.add(url);keys.add(href)}catch{/* readiness check reports remaining gaps */}
+      }
+    }
+    const ready=CORE.every(url=>url==='/icon.svg'||url.startsWith('/screenshot-')||keys.has(new URL(url,self.location.origin).href));
+    event.source?.postMessage({kind:'pili-check',ready});
+  })());
+});
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin || event.request.method !== 'GET') return;
   // Do not mix React Server Component payloads into the document cache.
   if (url.searchParams.has('_rsc') || event.request.headers.get('RSC')) return;
   event.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);
       if (event.request.mode === 'navigate') {
-        try {
-          const response = await fetch(event.request);
-          return response;
-        } catch {
-          return (await cache.match('/')) || Response.error();
-        }
+        if(url.pathname!=='/')return fetch(event.request);
+        return (await cache.match('/')) || fetch(event.request);
       }
-      const cached = await cache.match(event.request);
+      const ignoreSearch = url.pathname.startsWith('/_next/static/');
+      const cached = await cache.match(event.request, {ignoreSearch});
       if (cached) return cached;
       const response = await fetch(event.request);
       if (response.ok && (url.pathname.startsWith('/_next/static/') || CORE.includes(url.pathname)))

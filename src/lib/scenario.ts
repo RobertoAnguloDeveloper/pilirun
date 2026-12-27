@@ -167,6 +167,11 @@ export function validateScenario(
   return validateTrack(scenarioToTrack(scenario));
 }
 
+export async function scenarioSignature(s:Scenario){
+ const geometry=JSON.stringify([s.world,s.length,s.boss,s.layers]);
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(geometry));
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+}
 export function scenarioToTrack(scenario: Scenario): Track {
   return {
     id: `scenario:${scenario.id}`,
@@ -191,6 +196,8 @@ export function scenarioToTrack(scenario: Scenario): Track {
                 height: object.height * object.scale,
                 kind: object.behavior as ItemKind,
                 visual: object.visual,
+                rotation: object.rotation,
+                opacity: Number(object.properties.opacity ?? 1),
                 material: object.properties.material as import('./obstacles').ObstacleMaterial | undefined,
                 health: object.properties.health as number | undefined,
               }))

@@ -1,5 +1,6 @@
 'use client';
 
+import {scenarioSignature} from '../lib/scenario';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -170,6 +171,7 @@ async function optimizeImage(file: File) {
 export function ScenarioEditor({
   scenarios,
   recoveredDraft,
+  verified={},
   onSave,
   onDelete,
   onPlay,
@@ -179,6 +181,7 @@ export function ScenarioEditor({
 }: {
   scenarios: Scenario[];
   recoveredDraft?: Scenario;
+  verified?:Record<string,string>;
   onSave: (scenario: Scenario, assets: ScenarioAsset[]) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onPlay: (scenario: Scenario, assets: ScenarioAsset[]) => void;
@@ -189,6 +192,13 @@ export function ScenarioEditor({
   const [scenario, setScenario] = useState<Scenario>(() =>
     cloneScenario(recoveredDraft ?? createScenario()),
   );
+  const [proof,setProof]=useState('');
+  useEffect(()=>{
+    let cancelled=false;
+    setProof('');
+    if(verified[scenario.id])void scenarioSignature(scenario).then(v=>{if(!cancelled)setProof(v)});
+    return ()=>{cancelled=true};
+  },[scenario,verified[scenario.id]]);
   const [assets, setAssets] = useState<ScenarioAsset[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string | null>(
@@ -196,6 +206,7 @@ export function ScenarioEditor({
   );
   const [tool, setTool] = useState<ItemKind>('log');
   const [grid, setGrid] = useState(true);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [snap, setSnap] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
@@ -261,7 +272,7 @@ export function ScenarioEditor({
   useEffect(() => {
     if (!dirty) return;
     const timer = setTimeout(
-      () => void onDraft({ ...scenario, updatedAt: Date.now() }).catch(() => {}),
+      () => void onDraft({ ...scenario, updatedAt: Date.now() }).catch(() => setMessage('No se pudo guardar el borrador. Comprueba el espacio disponible.')),
       750,
     );
     return () => clearTimeout(timer);
@@ -482,6 +493,14 @@ export function ScenarioEditor({
             ctx.fillText(toolInfo.label.slice(0, 2), 0, 0);
           }
           ctx.restore();
+          if(grid&&object.behavior!=='decoration'){
+            ctx.save();
+            ctx.strokeStyle='#ffe481';
+            ctx.setLineDash([4,3]);
+            ctx.lineWidth=1.5;
+            ctx.strokeRect(box.x,box.y,box.width,box.height);
+            ctx.restore();
+          }
           if (object.id === selectedId) {
             ctx.strokeStyle = '#d8f36a';
             ctx.lineWidth = 3;
@@ -1284,16 +1303,17 @@ export function ScenarioEditor({
         }
       }}
     >
-      <header className="scenario-toolbar">
+      <header className="scenario-toolbar" data-expanded={toolsOpen}>
         <button
-          className="scenario-back"
+          className="scenario-back" aria-label="Volver"
           onClick={() => {
             if (!dirty || window.confirm('Tu borrador se conservará. ¿Volver al campamento?'))
               onClose();
           }}
         >
-          <ArrowLeft /> Volver
+          <ArrowLeft /> <span>Volver</span>
         </button>
+        <button className="scenario-options" aria-expanded={toolsOpen} onClick={()=>setToolsOpen(!toolsOpen)}>{toolsOpen ? "Cerrar" : "Opciones"}</button>
         <div className="scenario-title-fields">
           <input
             aria-label="Nombre del escenario"
@@ -1353,7 +1373,7 @@ export function ScenarioEditor({
             <Grid3X3 />
           </button>
           <button className={snap ? 'active' : ''} onClick={() => setSnap((value) => !value)}>
-            Snap
+            Ajustar
           </button>
           <button onClick={() => importRef.current?.click()}>
             <Upload /> Importar
@@ -1421,7 +1441,7 @@ export function ScenarioEditor({
               else onPlay(scenario, assets);
             }}
           >
-            <Play /> Probar
+            <Play /> {proof&&proof===verified[scenario.id]?'Probar · ✓ Completado':'Probar'}
           </button>
           <button className="scenario-save" disabled={busy} onClick={() => void save()}>
             <Save /> {busy ? 'Guardando…' : 'Guardar'}

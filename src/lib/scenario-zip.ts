@@ -204,6 +204,22 @@ export async function exportScenarioZip(scenario: Scenario, assets: ScenarioAsse
   return { blob, filename: `${safeName(scenario.name)}.pilirun.zip` };
 }
 
+function readLimited(entry:import('jszip').JSZipObject,limit:number):Promise<ArrayBuffer>{
+ return new Promise((resolve,reject)=>{
+ const stream=(entry as typeof entry & {internalStream(type:'uint8array'):import('jszip').JSZipStreamHelper<Uint8Array>}).internalStream('uint8array');
+ const parts:Uint8Array[]=[];
+ let length=0;
+ stream.on('data',part=>{
+ length+=part.byteLength;
+ if(length>limit){stream.pause(); reject(new Error('El contenido descomprimido supera el límite permitido.'));return}
+ parts.push(part);
+ }).on('error',reject).on('end',()=>{
+ const bytes=new Uint8Array(length);let offset=0;
+ for(const part of parts){bytes.set(part,offset);offset+=part.length}
+ resolve(bytes.buffer)
+ }).resume();
+ })
+}
 export async function importScenarioZip(
   file: File,
 ): Promise<{ scenario: Scenario; assets: ScenarioAsset[] }> {
@@ -218,9 +234,10 @@ export async function importScenarioZip(
     )
   )
     throw new Error('El ZIP contiene rutas no permitidas.');
+  if(entries.length>MAX_SCENARIO_ASSETS+1)throw new Error('Demasiados archivos en el ZIP.');
   const jsonEntry = zip.file('scenario.json');
   if (!jsonEntry) throw new Error('El ZIP no contiene scenario.json.');
-  const raw = JSON.parse(await jsonEntry.async('string')) as unknown;
+  const raw = JSON.parse(new TextDecoder().decode(await readLimited(jsonEntry,2_000_000))) as unknown;
   if (
     !isObject(raw) ||
     !hasOnlyKeys(raw, ['format', 'version', 'scenario', 'assets']) ||
@@ -262,7 +279,7 @@ export async function importScenarioZip(
       throw new Error('Una imagen no pertenece al escenario importado.');
     const entry = zip.file(`assets/${meta.id}.${mimeExtension[meta.mime]}`);
     if (!entry) throw new Error(`Falta la imagen ${meta.name || meta.id}.`);
-    const bytes = await entry.async('arraybuffer');
+    const bytes = await readLimited(entry,Math.min(meta.size,1_250_000));
     total += bytes.byteLength;
     if (bytes.byteLength !== meta.size || bytes.byteLength > 1_250_000 || total > MAX_ARCHIVE_BYTES)
       throw new Error('Las imágenes del ZIP superan el límite permitido.');

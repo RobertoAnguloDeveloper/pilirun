@@ -1,3 +1,4 @@
+import {workerScope} from '../lib/profiles';
 import { audioBlob, mutateAudio, seedBuiltinTracks } from './music-store';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
@@ -74,7 +75,7 @@ function migrateSchema() {
 
 async function openFallback(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('pilirun-sqlite', 1);
+    const req = indexedDB.open('pilirun-sqlite'+workerScope(), 1);
     req.onupgradeneeded = () => req.result.createObjectStore('snapshots');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -102,7 +103,7 @@ async function init(): Promise<void> {
   });
   if (!bytes && sqlite.oo1.OpfsDb) {
     // An OPFS lock or disk error must surface, never silently switch to an empty database.
-    db = new sqlite.oo1.OpfsDb('/pilirun.sqlite3', 'c');
+    db = new sqlite.oo1.OpfsDb('/pilirun'+workerScope()+'.sqlite3', 'c');
     backend = 'OPFS';
     fallback.close();
     fallback = undefined;
@@ -150,7 +151,7 @@ async function readAll() {
       runs: collection('runs'),
       preferences: {
         ...DEFAULT_PREFERENCES,
-        ...((prefRow ? JSON.parse(String(prefRow.json)) : collection('preferences')[0]) as object ?? {}),
+        ...((prefRow ? JSON.parse(String(prefRow.json)) : {}) as object ?? {}),
       },
       levelProgress,
       characterLevel: levelProgress?.characterLevel ?? 1,
@@ -200,7 +201,12 @@ async function handle(request: StorageRequest): Promise<unknown> {
   }
   db.exec('BEGIN IMMEDIATE');
   try {
-    if (request.action === 'save') {
+    if(request.action==='complete-run'){
+      const inserted=db.selectValue("SELECT 1 FROM records WHERE collection='runs' AND id=?",[request.run.id]);
+      if(inserted)throw Error('Esta carrera ya se guardó.');
+      db.exec({sql:"INSERT INTO records VALUES('runs',?,?,?)",bind:[request.run.id,JSON.stringify(request.run),Date.now()]});
+      db.exec({sql:"INSERT OR REPLACE INTO records VALUES('preferences','level_progress',?,?)",bind:[JSON.stringify(request.progress),Date.now()]});
+    } else if (request.action === 'save') {
       db.exec({
         sql: 'INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(collection,id) DO UPDATE SET json=excluded.json,updated_at=excluded.updated_at',
         bind: [request.collection, request.id, JSON.stringify(request.value), Date.now()],

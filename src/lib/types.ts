@@ -28,6 +28,8 @@ export interface DamageFeedback {
   duration: number;
 }
 export interface TrackItem {
+  crystal?: boolean;
+  doubleJump?: boolean;
   material?: import('./obstacles').ObstacleMaterial;
   health?: number;
   id: string;
@@ -36,11 +38,14 @@ export interface TrackItem {
   y?: number;
   width?: number;
   height?: number;
+  rotation?: number;
+  opacity?: number;
   visual?: ScenarioObjectVisual;
 }
 export type WeatherCondition = 'clear' | 'rain' | 'storm' | 'snow' | 'petals' | 'embers';
 
 export interface Track {
+  hint?: string;
   id: string;
   name: string;
   world: WorldId;
@@ -192,6 +197,7 @@ export interface Character {
   };
 }
 export interface RunResult {
+  crystals?: number;
   id: string;
   trackId: string;
   trackName: string;
@@ -205,6 +211,10 @@ export interface RunResult {
   collectedPowers?: string[];
 }
 export interface Preferences {
+  verified?:Record<string,string>;
+  cast?: Record<string,string>;
+  scales?: Record<string,number>;
+  assist?: boolean;
   volume: number;
   muted: boolean;
   sfxVolume: number;
@@ -232,6 +242,7 @@ export interface AudioTrack {
   category?: 'adventure' | 'boss' | 'chill' | 'retro' | 'custom';
 }
 export interface LevelScoreRecord {
+  crystals?: number;
   completed: boolean;
   stars: number;
   highScore: number;
@@ -241,6 +252,8 @@ export interface LevelScoreRecord {
 }
 
 export interface LevelProgress {
+  creditedRuns?: string[];
+  revisionTime?: number;
   currentLevelIndex: number;
   completedLevelIds: string[];
   levelScores: Record<string, LevelScoreRecord>;
@@ -264,6 +277,9 @@ export interface SavedData {
   levelProgress?: LevelProgress;
 }
 export interface Hud {
+  crystals?: number;
+  cue?: 'jump' | 'slide' | 'double';
+  lightPulse?: number;
   distance: number;
   coins: number;
   time: number;
@@ -323,6 +339,7 @@ export interface StorageDetails {
   };
 }
 export type StorageRequest =
+  | {action:"complete-run";run:RunResult;progress:LevelProgress}
   | { action: 'init' }
   | {
       action: 'save';

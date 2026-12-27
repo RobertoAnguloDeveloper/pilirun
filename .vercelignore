@@ -1,0 +1,14 @@
+.env*
+.git
+_LOGS
+test-results
+playwright-report
+node_modules
+.next
+*.log
+docs
+tests
+public/assets/bmg
+public/workers
+public/sqlite
+*.tsbuildinfo

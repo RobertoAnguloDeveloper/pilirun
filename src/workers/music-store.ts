@@ -1,3 +1,4 @@
+import {workerScope} from '../lib/profiles';
 import type { AudioTrack } from '../lib/types';
 import { BUILTIN_MUSIC } from '../lib/builtin-music';
 import { validateAudio } from '../lib/music';
@@ -11,7 +12,7 @@ function builtinMetadata(builtinTrack: (typeof BUILTIN_MUSIC)[number]): AudioTra
 
 function open() {
   return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('pilirun-audio', 1);
+    const request = indexedDB.open('pilirun-audio'+workerScope(), 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('tracks', { keyPath: 'id' });
       request.result.createObjectStore('metadata', { keyPath: 'id' });

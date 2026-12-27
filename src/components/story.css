@@ -1,0 +1,433 @@
+.pili-scene {
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #103537;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pili-scene strong {
+  color: #ffe59a;
+}
+.game-overlay .result-card:has(.pili-scene) {
+  max-height: 90dvh;
+  overflow: auto;
+}
+.story-book p,
+.story-book label,
+.story-book label span,
+.pili-scene p,
+.family-panel label,
+.family-panel p {
+  color: #eafff7 !important;
+}
+.story-book .story-grid label {
+  display: flex;
+  flex-direction: row;
+}
+.story-book button:disabled {
+  opacity: 0.8;
+}
+.game-studio-root .arcade-hero-centerpiece {
+  justify-content: center;
+  gap: clamp(6px, 1.4vh, 18px);
+  height: auto;
+  min-height: 100%;
+  max-height: none;
+}
+.game-studio-root .arcade-hero-centerpiece .arcade-title-box {
+  margin: 0;
+}
+.game-studio-root .arcade-hero-centerpiece .arcade-status-container {
+  margin: 0;
+  gap: 4px;
+}
+.game-studio-root .arcade-campaign-strip {
+  margin: 0;
+  gap: 5px;
+}
+.game-studio-root .arcade-center-actions {
+  margin: 0;
+}
+.game-studio-root .arcade-bottom-deck {
+  margin: 4px auto;
+}
+.game-studio-root .arcade-hero-centerpiece > [role='status'] {
+  background: #0a2428ed;
+  border-radius: 12px;
+  padding: 4px 10px;
+}
+.game-studio-root:not(.is-playing):not(.is-scenario-editor)
+  .game-studio-viewport:has(.arcade-hero-centerpiece) {
+  overflow-y: auto;
+}
+@media (max-width: 600px), (max-height: 720px) {
+  .game-studio-root .arcade-hero-centerpiece {
+    justify-content: flex-start;
+    padding: 8px 8px 40px;
+    gap: 7px;
+  }
+  .game-studio-root .arcade-hero-centerpiece .arcade-status-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: min(94vw, 395px);
+    margin: 0;
+    gap: 2px;
+    padding: 4px;
+  }
+  .game-studio-root .arcade-status-card .status-divider,
+  .arcade-status-card .status-sub,
+  .arcade-hero-centerpiece .pwa-home-banner-chip,
+  .game-studio-root .arcade-bottom-credit {
+    display: none !important;
+  }
+  .game-studio-root .arcade-status-card .status-preview-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    gap: 2px;
+    padding: 3px;
+  }
+  .game-studio-root .arcade-status-card .status-val {
+    font-size: 12px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .game-studio-root .arcade-status-card .status-label {
+    font-size: 9px;
+  }
+  .game-studio-root .arcade-hero-centerpiece .arcade-game-title {
+    font-size: clamp(32px, 7dvh, 55px);
+    line-height: 1;
+  }
+  .game-studio-root .arcade-campaign-strip > span {
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+  .game-studio-root .arcade-hero-centerpiece .arcade-eyebrow {
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+  .game-studio-root .arcade-quick-dock {
+    margin: 0 auto;
+  }
+}
+.family-panel {
+  min-width: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 12px;
+}
+.family-panel button,
+.family-panel select,
+.family-panel input[type='file'] {
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  min-height: 44px;
+  background: #133b38;
+  color: #fff;
+  border: 1px solid #70bba8;
+  margin: 3px;
+  cursor: pointer;
+}
+.story-book,
+.story-open,
+.story-book button,
+.story-book select {
+  color: #f5fff8;
+  background: #123c39;
+  border: 1px solid #71c8a877;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font: inherit;
+  min-height: 44px;
+}
+.story-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  font-weight: 750;
+  margin: 4px;
+}
+.story-book {
+  margin: auto;
+  width: min(94vw, 720px);
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 32px);
+  background: linear-gradient(145deg, #0b3435, #0b1a2b);
+  border-radius: 24px;
+  text-align: left;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.story-book::backdrop {
+  background: #01131dd9;
+}
+.story-book h2 {
+  max-width: 85%;
+  line-height: 1.1;
+  font-size: clamp(22px, 4vw, 34px);
+  margin: 12px 0 18px;
+}
+.story-book small,
+.story-book h3 {
+  color: #ffe59a;
+}
+.story-book h3 {
+  margin: 12px 0 6px;
+}
+.story-book button {
+  cursor: pointer;
+  margin: 2px;
+  font-weight: 650;
+}
+.story-book button:disabled {
+  opacity: 0.55;
+}
+.story-book .story-close {
+  float: right;
+}
+.story-book section {
+  margin: 16px 0;
+  background: radial-gradient(ellipse at 50% 10%, #285a7455, #071923);
+  padding: 18px;
+  text-align: center;
+  border-radius: 18px;
+}
+.story-book p {
+  line-height: 1.5;
+  margin: 10px auto;
+  max-width: 48ch;
+}
+.story-book button[aria-pressed='true'],
+.story-book .story-play {
+  background: #ffdc84;
+  color: #142e32;
+}
+.story-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.story-grid label,
+.story-party {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.story-party {
+  justify-content: center;
+}
+.story-face {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 54px;
+  flex-shrink: 0;
+}
+.story-face img {
+  width: 100%;
+  height: 54px;
+  object-fit: contain;
+}
+.story-party .story-face:nth-child(2) {
+  filter: drop-shadow(0 0 9px #ffdb6d);
+}
+.story-grid span:not(.story-face) {
+  min-width: 0;
+  flex: 1;
+}
+.story-grid select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+@media (max-height: 480px) {
+  .story-book {
+    max-height: 96dvh;
+  }
+  .story-book section {
+    padding: 8px;
+  }
+  .story-face,
+  .story-face img {
+    height: 38px;
+  }
+}
+
+/* Adventure landing */
+.game-studio-root .game-studio-viewport:has(.sunrise) {
+  background:linear-gradient(90deg,#05262dc9,transparent 76%),url('/assets/sunrise.webp') center/cover;
+  overflow:auto;
+}
+.game-studio-root .arcade-hero-centerpiece.sunrise {
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:24px 47% 104px 4%;width:100%;max-width:none;min-height:100%;gap:13px;
+}
+.sunrise .hero-runner {position:absolute;right:10%;bottom:19%;width:clamp(180px,23vw,340px);padding:0;background:none;border:none;display:grid;justify-items:center;gap:4px;color:white}
+.sunrise .hero-runner canvas {width:100%!important;height:auto!important;filter:drop-shadow(0 6px 4px #092a3766)}
+.sunrise .hero-runner img{position:absolute;width:32%;left:0;top:5%;filter:drop-shadow(0 0 12px #ffd65b)}
+.sunrise .hero-runner span,.sunrise .next-route{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:24px;background:#052831df;color:#fff5c8;padding:10px 16px;font-size:15px;font-weight:800;border:1px solid #ffe99070;max-width:100%;overflow-wrap:anywhere}
+.game-studio-root .sunrise .arcade-game-title {font-size:clamp(56px,8vw,124px);color:ivory;letter-spacing:-.055em;transform:rotate(-3deg);text-shadow:0 5px #12483f,0 9px 14px #042833;line-height:1.14}
+.game-studio-root .sunrise .arcade-game-title span{color:#ffdf55;-webkit-text-fill-color:#ffdf55}
+.game-studio-root .sunrise .arcade-bottom-deck {position:absolute;bottom:14px;left:0;right:0;margin:auto;width:min(650px,98%)}
+.sunrise .arcade-footer-hints,.sunrise .campaign-level-badge{display:none!important}
+.game-studio-root .sunrise .arcade-footer-bar{background:none;box-shadow:none;border:0;padding:0;margin:0;min-height:0}
+.sunrise .arcade-help-link{background:#07363eeb;color:white}
+.sunrise .arcade-center-actions{order:1;gap:8px}
+.sunrise .arcade-campaign-strip{order:0}
+.sunrise>.story-open{order:2}
+.sunrise>[role=status],.sunrise>small{order:3}
+.sunrise .arcade-big-play-btn{background:linear-gradient(#fff38a,#ffc23e);box-shadow:0 5px #b96413,0 10px 24px #0e282c66;color:#18352d}
+.game-studio-root:has(.sunrise) .arcade-nav-pills, .game-studio-root:has(.sunrise) .arcade-bottom-credit{display:none!important}
+@media(max-width:950px){.game-studio-root .arcade-nav-pills{display:none!important}}
+@media(max-width:620px) and (orientation:portrait) {
+.game-studio-root .game-studio-viewport:has(.sunrise){background:linear-gradient(#05324270,transparent 35%,#01272bca 80%),url('/assets/sunrise.webp') 68% center/cover}
+.game-studio-root .arcade-hero-centerpiece.sunrise{padding:16px 8px 80px;gap:8px}
+.sunrise .hero-runner{position:relative;inset:auto;width:clamp(112px,20dvh,185px)}
+.sunrise .hero-runner span{font-size:13px;padding:6px 10px}
+.game-studio-root .sunrise .arcade-footer-bar{display:none}
+.game-studio-root .sunrise .arcade-bottom-deck{bottom:8px}
+.game-studio-root .sunrise .arcade-game-title{font-size:clamp(48px,16vw,76px)}
+}
+@media(max-height:560px) and (orientation:landscape) {
+.game-studio-root .arcade-hero-centerpiece.sunrise{padding:6px 42% 66px 2%;gap:5px}
+.game-studio-root .sunrise .arcade-game-title{font-size:clamp(32px,12vh,58px)}
+.game-studio-root .sunrise .arcade-eyebrow,.game-studio-root .sunrise .arcade-footer-bar,.game-studio-root .sunrise .arcade-campaign-strip{display:none!important}
+.sunrise .hero-runner{width:clamp(110px,36vh,196px);right:10%;bottom:25%}
+.sunrise .hero-runner span,.sunrise .next-route,.sunrise>.story-open{font-size:13px;padding:6px 10px}
+.game-studio-root .sunrise .arcade-bottom-deck{bottom:3px}
+.game-studio-root .sunrise .arcade-quick-dock{padding:4px}
+.game-studio-root .sunrise .arcade-dock-item{padding:3px;min-height:44px}
+.game-studio-root .sunrise .arcade-big-play-btn{min-height:44px;padding:8px 16px;font-size:16px}
+}
+.game-stage .power-select-modal .power-cards-grid{grid-auto-rows:max-content;grid-template-rows:none;overflow:visible;flex:none}
+.game-stage .power-select-modal .power-select-card{height:auto;min-height:76px;overflow:visible}
+.game-stage .power-select-modal .power-modal-footer{position:sticky;bottom:0;background:#122b25;z-index:2;padding:8px 0}
+.game-stage .power-select-modal{display:block;overflow-y:auto}
+.game-stage .power-select-modal .power-modal-header{margin:10px 0}
+.game-stage .power-select-modal .power-card-info{min-width:0}
+.game-stage .power-select-modal .power-card-info p{white-space:normal;overflow-wrap:anywhere}
+
+.game-stage .touch-controls button {touch-action:none}
+@media(max-width:800px){
+.game-stage .touch-controls:has([aria-label="Retroceder"]){display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:98%}
+.game-stage .touch-controls:has([aria-label="Retroceder"]) button{min-width:0;width:100%;padding:3px;font-size:11px;flex-direction:column;overflow-wrap:anywhere}
+}
+
+.game-stage .route-cue {position:absolute;left:50%;top:28%;transform:translateX(-50%);pointer-events:none;background:#102831ed;color:#ffe979;border:2px solid #ffe979;padding:6px 16px;border-radius:30px;font-size:18px;font-weight:900;display:flex;align-items:center;gap:6px;z-index:5}
+.touch-controls[data-cue=jump] button:last-child,.touch-controls[data-cue=slide] button:first-child{outline:4px solid #ffcf42;outline-offset:2px}
+.game-stage .power-preview {font-size:14px;line-height:1.35;padding:10px 4px;color:#effffc}
+.game-stage .power-preview strong{color:#ffe274}
+.game-stage .power-select-modal .power-cards-grid{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:5px;padding:4px}
+.game-stage .power-select-modal .power-select-card{flex-direction:column;align-items:center;justify-content:center;padding:6px 2px;gap:4px;min-height:56px;min-width:0;width:100%;border-radius:14px}
+.game-stage .power-select-modal .power-select-card[aria-pressed=true]{background:#22535a;border-color:#ffe174;box-shadow:0 0 0 1px #ffe174}
+.game-stage .power-select-modal .power-card-info small,.game-stage .power-select-modal .power-eff-badge{display:none}
+.game-stage .power-select-modal .power-card-info strong{font-size:12px;line-height:1.1;text-align:center}
+.game-stage .power-select-modal .power-icon-circle{width:36px;height:36px;min-width:0}
+.game-stage .power-select-modal .power-modal-footer{position:static}
+@media(max-width:580px),(max-height:500px){
+.game-stage .power-select-modal .power-card-info,.game-stage .power-select-modal .time-of-day-info,.game-stage .power-select-modal .round-icon{display:none}
+.game-stage .power-select-modal .power-modal-footer{justify-content:center;margin:0}
+.game-stage .power-select-modal .power-modal-header p{margin:0}
+.game-stage .power-select-modal .power-modal-header h2{font-size:18px;margin:0}
+}
+@media(max-height:500px) and (orientation:landscape){
+.game-stage .result-card.power-select-modal{display:grid;grid-template-columns:38% 1fr;column-gap:12px;padding:12px;max-height:96dvh;align-items:center}
+.game-stage .power-select-modal .pili-scene{grid-column:1;grid-row:1/5}
+.game-stage .power-select-modal :is(.power-modal-header,.power-cards-grid,.power-preview,.power-modal-footer){grid-column:2;margin:0;padding:4px}
+.game-stage .power-select-modal .power-modal-header p{display:none}
+.game-stage .power-preview{min-height:48px;font-size:13px}
+}
+@media(max-width:360px){.game-studio-root .arcade-header .arcade-logo-text{font-size:15px}.game-studio-root .arcade-header .arcade-logo-mark{display:none}}
+
+.game-stage .touch-controls[data-active=false]{display:none!important}
+.game-stage .game-hud .hud-exit,.pause-zoom button{background:#10282be6;color:white;border:1px solid #ffffff52;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px;gap:6px;pointer-events:auto}
+.pause-zoom{display:flex;gap:10px;justify-content:center;margin:10px}
+.game-stage .pause-modal-card{max-height:92dvh;overflow:auto;display:block}
+.game-stage .pause-modal-card .pause-actions-grid{margin:10px 0}
+.game-stage .power-select-modal .boss-intel-badge{margin:3px 5px}
+@media (max-height:680px) and (orientation:portrait){
+.game-studio-root .arcade-hero-centerpiece.sunrise{gap:5px;padding:4px 6px 68px}
+.game-studio-root .sunrise .arcade-eyebrow,.game-studio-root .sunrise .arcade-footer-bar,.game-studio-root .sunrise .arcade-campaign-strip{display:none!important}
+.game-studio-root .sunrise .hero-runner{width:100px}
+.sunrise .hero-runner span{width:max-content;max-width:80vw;padding:5px 12px}
+.game-studio-root .sunrise .arcade-game-title{font-size:42px}
+.game-studio-root .sunrise .arcade-big-play-btn{min-height:44px;padding:8px 16px}
+}
+@media (max-height:375px) and (orientation:landscape){
+.game-studio-root .arcade-hero-centerpiece.sunrise{gap:3px;padding:4px 42% 66px 2%}
+.game-studio-root .sunrise .arcade-game-title{font-size:32px}
+.game-studio-root .sunrise .hero-runner{bottom:23%;width:100px}
+.sunrise .hero-runner span{width:max-content;max-width:38vw;font-size:12px}
+.game-studio-root .sunrise>.story-open{min-height:36px;padding:5px 10px}
+.game-studio-root .sunrise>[role=status]{padding:2px 6px;font-size:12px!important}
+}
+@media(max-width:370px){.game-stage .game-hud{gap:3px;padding-inline:4px}.game-stage .game-hud .hud-metric{padding-inline:4px}}
+
+.scenario-options{display:none}
+@media(max-width:1180px){
+.scenario-workspace .scenario-toolbar{display:grid;grid-template-columns:auto auto 1fr 1fr;gap:5px;overflow:auto;min-height:0;max-height:68dvh;padding: max(6px,env(safe-area-inset-top)) 6px 6px;align-items:center}
+.scenario-toolbar .scenario-toolbar-actions{display:contents}
+.scenario-toolbar .scenario-options,.scenario-toolbar .scenario-back,.scenario-toolbar .scenario-toolbar-actions button{display:flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:6px;font-size:13px;gap:4px}
+.scenario-toolbar .scenario-options{color:white;border:1px solid #598478;border-radius:8px;background:#234940}
+.scenario-toolbar .scenario-back,.scenario-toolbar .scenario-options,.scenario-toolbar .scenario-play,.scenario-toolbar .scenario-save{grid-row:1}
+.scenario-toolbar .scenario-title-fields{grid-row:2;grid-column:1/-1;display:flex;flex-wrap:wrap;min-width:0}
+.scenario-toolbar .scenario-title-fields :is(input,select){min-width:0;flex:1 1 110px}
+.scenario-toolbar .scenario-title-fields input{flex-basis:180px}
+.scenario-toolbar[data-expanded=false] .scenario-title-fields,.scenario-toolbar[data-expanded=false] .scenario-toolbar-actions button:not(.scenario-play,.scenario-save){display:none}
+.scenario-toolbar .scenario-toolbar-actions button:not(.scenario-play,.scenario-save){grid-column:span 2}
+.scenario-toolbar .scenario-toolbar-actions svg{width:18px;flex-shrink:0}
+}
+@media(max-width:460px){
+.scenario-toolbar .scenario-back span,.scenario-toolbar .scenario-play svg,.scenario-toolbar .scenario-save svg{display:none}
+.scenario-toolbar .scenario-back{width:44px}
+}
+
+.album-landscape{background-size:cover;background-position:center;display:grid;gap:4px;text-align:left;padding:20px;border-radius:16px;color:#fff;text-shadow:0 2px 5px #012}
+.album-landscape b{font-size:22px}.album-landscape span,.mission-copy{font-size:13px;font-weight:800;color:#a1fff5}
+.album-routes{display:grid;gap:6px;margin:12px 0}
+.story-book .album-routes button{border-radius:12px;background:#133639;display:flex;text-align:left;align-items:center;justify-content:space-between;padding:9px 12px;color:white;min-height:44px}
+.album-routes b{letter-spacing:3px;color:#7ff6ff;white-space:nowrap}
+.story-book .album-routes button:disabled{opacity:.55}
+.game-stage .light-meter,.game-stage .route-intro{pointer-events:none;position:absolute;z-index:4;display:flex;align-items:center;background:#08243de8;color:white;border:1px solid #97deda66;border-radius:16px}
+.game-stage .light-meter{left:max(10px,env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));padding:3px 10px;gap:3px;font-size:17px;color:#cfedf8}
+.light-meter .lit{color:#78ffff;text-shadow:0 0 7px #35d8fa}.light-meter strong{font-size:13px;margin-left:4px;color:#fff690}
+.game-stage .route-intro{width:max-content;max-width:min(75%,440px);top:24%;left:50%;transform:translateX(-50%);padding:9px 14px;text-align:center;font-size:clamp(13px,2vw,17px);font-weight:800;line-height:1.25}
+.game-stage .boss-instruction{color:#ffe394;font-size:13px;text-align:center}
+.game-stage .touch-controls[data-cue=double] button:last-child{outline:4px solid #8efaff}
+.game-stage .auto-next-card{display:flex!important;flex-direction:column;gap:8px}
+@media(max-height:500px) and (orientation:landscape){
+.game-stage .route-intro{top:18%;max-width:60%;padding:6px 12px}
+.game-stage .boss-health-banner{top:54px;padding:4px 10px;gap:2px;width:55%}
+.game-stage .boss-health-banner .boss-info{font-size:12px}
+.game-stage .boss-health-banner .boss-tell-banner{font-size:13px;padding:4px}
+.game-stage .auto-next-card{display:block!important}
+}
+@media(max-width:400px){.game-stage .route-intro{top:19%}.game-stage .game-hud .hud-hearts{gap:1px}.game-stage .game-hud .hud-hearts svg{width:15px}}
+
+.game-stage .route-cue.duel-cue{top:43%;font-size:15px;padding:4px 12px}
+@media(orientation:landscape){
+.game-stage .route-cue{top:16%;left:auto;right:3%;transform:none;font-size:15px;padding:4px 10px}
+.game-stage .route-cue.duel-cue{top:30%}
+.game-stage .light-meter{top:55px}
+}
+.game-stage .touch-controls[data-cue=slide] button:has(.lucide-arrow-down){outline:4px solid #ffcf42}
+.game-stage .touch-controls[data-cue=slide]:has([aria-label=Retroceder]) button:first-child{outline:none}
+
+.game-stage .buffs{top:calc(58px + env(safe-area-inset-top));left:auto;right:max(10px,env(safe-area-inset-right));pointer-events:none}
+.game-stage:has(.boss-health-banner) .buffs{top:auto;bottom:calc(88px + env(safe-area-inset-bottom));left:10px;right:auto}
+.game-stage .touch-controls:has([aria-label="Retroceder"]){width:auto;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));margin-inline:auto;transform:none;max-width:740px}
+@media(max-width:410px){.game-stage .touch-controls:has([aria-label="Retroceder"]) button{font-size:10px;line-height:1.2;max-width:100%}}
+.game-stage .in-game-checkpoint-pill{top:auto;bottom:calc(84px + env(safe-area-inset-bottom));left:12px;transform:none;pointer-events:none}

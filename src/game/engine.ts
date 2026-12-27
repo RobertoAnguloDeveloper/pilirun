@@ -11,6 +11,9 @@ export class GameEngine {
   private last = 0;
   private accumulator = 0;
   private lastHud = 0;
+  private lastCue: Hud['cue'];
+  private frameTimes:number[]=[];
+  private lightMode=false;
   private width = 960;
   private height = 430;
   private observer: ResizeObserver;
@@ -40,6 +43,8 @@ export class GameEngine {
     bossMusicBuffer?: AudioTrack,
     private onAudioError: (message: string) => void = () => {},
     powerCharges?: Record<string, number>,
+    private assist=false,
+    companion?:Character,
   ) {
     this.levelMusicBuffer = levelMusicBuffer;
     this.bossMusicBuffer = bossMusicBuffer;
@@ -54,13 +59,14 @@ export class GameEngine {
       unlockedPowers,
       powerCharges,
     );
+    if(assist)this.simulation.lives=5;
     if (initialCameraView) this.simulation.setCameraView(initialCameraView);
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('Tu navegador no permite Canvas 2D.');
-    this.renderer = new Renderer(ctx, character, scenario, scenarioAssets);
+    this.renderer = new Renderer(ctx, character, scenario, scenarioAssets,companion);
     this.observer = new ResizeObserver(() => {
       const rect = canvas.getBoundingClientRect(),
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        dpr = Math.min(window.devicePixelRatio || 1, ((navigator as Navigator & {deviceMemory?:number}).deviceMemory??8)<=4 ? 1.25 : 2, Math.sqrt(2304000/Math.max(1,rect.width*rect.height)));
       if (this.width > 0 && this.height > 0 && Math.abs(rect.width - this.width) < 2 && Math.abs(rect.height - this.height) < 2) return;
       this.width = rect.width;
       this.height = rect.height;
@@ -162,11 +168,22 @@ export class GameEngine {
   }
   private draw() {
     if (this.width <= 0 || this.height <= 0) return;
-    this.renderer.render(this.simulation, this.width, this.height, this.reduced);
+    this.renderer.render(this.simulation, this.width, this.height, this.reduced||this.lightMode);
   }
   private tick = (now: number) => {
     if (this.simulation.phase !== 'PLAYING') return;
-    if (this.last) this.accumulator += Math.min((now - this.last) / 1000, 0.05);
+    if(this.last){
+      this.frameTimes.push(now-this.last);
+      if(this.frameTimes.length===120){
+        const sorted=this.frameTimes.sort((a,b)=>a-b);
+        const p95=sorted[113];
+        if(p95>34)this.lightMode=true;
+        this.canvas.dataset.frameP95=p95.toFixed(1);
+        this.canvas.dataset.fps=(120000/sorted.reduce((sum,n)=>sum+n,0)).toFixed(1);
+        this.frameTimes=[];
+      }
+    }
+    if (this.last) this.accumulator += Math.min((now - this.last) / 1000, 0.05)*(this.assist?0.8:1);
     this.last = now;
     while (this.accumulator >= STEP && this.simulation.phase === 'PLAYING') {
       this.simulation.update(STEP);
@@ -185,7 +202,8 @@ export class GameEngine {
       this.isBossMusicPlaying = false;
       if (this.bossMusicBuffer) void this.playMusic(this.levelMusicBuffer);
     }
-    if (now - this.lastHud > 100 || hud.phase === 'GAME_OVER') {
+    if (hud.cue !== this.lastCue || now - this.lastHud > 100 || hud.phase === 'GAME_OVER') {
+      this.lastCue = hud.cue;
       this.lastHud = now;
       this.onHud(hud);
     }

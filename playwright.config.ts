@@ -26,7 +26,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm start -- --port ${port}`,
+    command: `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port ${port}`,
+    env: { PILIRUN_INVITE: '', PILIRUN_SERVER_TOKEN: '', PILIRUN_SUPABASE_KEY: '' },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 60000,

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/prepare-assets.mjs && next dev --hostname 0.0.0.0",
-    "build": "node scripts/prepare-assets.mjs && next build && node scripts/finalize-assets.mjs",
+    "build": "node scripts/prepare-assets.mjs && next build",
     "start": "next start --hostname 0.0.0.0",
     "postinstall": "node scripts/prepare-assets.mjs",
     "typecheck": "tsc --noEmit",

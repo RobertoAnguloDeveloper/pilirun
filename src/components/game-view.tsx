@@ -1,4 +1,6 @@
 'use client';
+import {chapters,completedChapters} from '../lib/story';
+import {Portrait} from './story';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -53,7 +55,7 @@ import {
   type TimeOfDay,
 } from '@/lib/environment';
 import {
-  DEFAULT_POWER_CHARGES,
+  DEFAULT_POWER_CHARGES, DEFAULT_LEVEL_PROGRESS,
   POWER_STORE_CATALOG,
   POWER_UNLOCK_COSTS,
   buyPowerCharges,
@@ -90,6 +92,7 @@ export function GameView({
   scenario,
   scenarioAssets = EMPTY_SCENARIO_ASSETS,
   character,
+  actors,
   reduced,
   initialCameraView = 'side',
   initialPowerId = 'flame_burst',
@@ -105,13 +108,14 @@ export function GameView({
   autoStart = false,
   hasNextLevel = false,
   campaign = false,
-  progress,
-  onProgressChange,
+  progress=DEFAULT_LEVEL_PROGRESS,
+  onProgressChange=()=>{},
 }: {
   track: Track;
   scenario?: Scenario;
   scenarioAssets?: ScenarioAsset[];
   character: Character;
+  actors?:Character[];
   reduced: boolean;
   initialCameraView?: CameraView;
   initialPowerId?: PowerId;
@@ -127,8 +131,8 @@ export function GameView({
   hasNextLevel?: boolean;
   campaign?: boolean;
   onNextLevel?: (selectedPower: PowerId, cumulative: PowerId[]) => void;
-  progress: LevelProgress;
-  onProgressChange: (next: LevelProgress) => void;
+  progress?: LevelProgress;
+  onProgressChange?: (next: LevelProgress) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     engine = useRef<GameEngine | null>(null),
@@ -150,12 +154,12 @@ export function GameView({
     const sum = [...movementInputs.current.values()].reduce<number>((total, value) => total + value, 0);
     engine.current?.setMoveAxis(Math.sign(sum) as -1 | 0 | 1);
   };
-  const clearMovement = () => { movementInputs.current.clear(); engine.current?.setMoveAxis(0); };
+  const clearMovement = () => { activeJoystickPointerId.current=null;activeFirePointerId.current=null;gestureUsed.current=false;movementInputs.current.clear(); engine.current?.setMoveAxis(0); };
 
   // Pre-World Power Selection state
   const [selectedPower, setSelectedPower] = useState<PowerId>(initialPowerId);
   const [hasConfirmedPower, setHasConfirmedPower] = useState(autoStart);
-  const [currentZoom, setCurrentZoom] = useState<number>(1.0);
+  const [currentZoom, setCurrentZoom] = useState<number>(preferences?.cameraZoom ?? 1);
   const [currentScale, setCurrentScale] = useState<number>(character.scale ?? 1.0);
   const [powerToast, setPowerToast] = useState<string>('');
   const [audioMessage, setAudioMessage] = useState('');
@@ -165,6 +169,7 @@ export function GameView({
   // Tablet dynamic touch indicators:
   // Left half: Virtual joystick appears wherever touch begins
   // Right half: Fire button appears wherever touch begins
+  const gestureUsed=useRef(false);
   const activeJoystickPointerId = useRef<number | null>(null);
   const activeFirePointerId = useRef<number | null>(null);
   const joystickStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -235,6 +240,19 @@ export function GameView({
       powerToastTimer.current = setTimeout(() => setPowerToast(''), 2400);
     }
   };
+  const [result, setResult] = useState<RunResult | null>(null),
+    [round, setRound] = useState(0),
+    [saved, setSaved] = useState(''),
+    [isFullscreen, setIsFullscreen] = useState(false);
+  const chapterIndex=Math.floor(sequenceIndex/3);
+  const story=campaign?chapters[chapterIndex]:undefined;
+  const memory=story && sequenceIndex%3===2;
+  const scene=story && actors ? <section className="pili-scene">
+    <div className="story-party">{[character,actors[1],actors[sequenceIndex%3===1?2:3+chapterIndex]].map((actor,i)=><Portrait actor={actor} key={i}/>)}</div>
+    <strong>{story[0]} · {story[1]}</strong>
+    <p><b>{actors[1].name}</b> · {sequenceIndex%3===2 && result?.won ? (completedChapters(progress)>chapterIndex?story[4]:'Completa las pistas anteriores para reunir este recuerdo.') : sequenceIndex%3===2?'Vence al guardián y cruza la meta para recuperar el recuerdo.':story[2+sequenceIndex%3]}</p>
+    {track.hint && <div className="mission-copy">{result ? (result.crystals===3?'◆ ◆ ◆  ¡Las tres luces!': 'Cristales · '+(result.crystals??0)+'/3') : '◆ Reúne 3 cristales para activar el escudo'}</div>}
+  </section>:null;
   const continueLevel = () => {
     if (transitioned.current || !hasNextLevel || !completedResult) return;
     transitioned.current = true;
@@ -243,7 +261,7 @@ export function GameView({
     nextLevelHandler.current?.(selectedPower, collected);
   };
   useEffect(() => {
-    if (!showAutoNextModal || !hasNextLevel) return;
+    if (!showAutoNextModal || !hasNextLevel || memory || (!!actors&&saved!=='Carrera guardada') || saved==='Error al guardar') return;
     const deadline = performance.now() + 3000;
     const timer = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
@@ -251,7 +269,7 @@ export function GameView({
       if (remaining === 0) continueLevel();
     }, 100);
     return () => clearInterval(timer);
-  }, [showAutoNextModal, hasNextLevel, completedResult]);
+  }, [showAutoNextModal, hasNextLevel, completedResult,memory,saved]);
 
   // Compute active TimeOfDay (Real-Time vs Predefined)
   const resolvedTimeOfDay: TimeOfDay = useMemo(() => {
@@ -279,11 +297,6 @@ export function GameView({
     cameraView: initialCameraView,
     phase: 'PLAYING',
   });
-
-  const [result, setResult] = useState<RunResult | null>(null),
-    [round, setRound] = useState(0),
-    [saved, setSaved] = useState(''),
-    [isFullscreen, setIsFullscreen] = useState(false);
 
   const completedSession = useRef<{ track: Track; round: number } | null>(null);
   const nextLevelHandler = useRef(onNextLevel);
@@ -365,6 +378,10 @@ export function GameView({
         (r) => {
           completedSession.current = { track, round };
           setResult(r);
+          if(!campaign){
+            void resultHandler.current(r).then(()=>setSaved(actors?'Partida libre · sin cambios en la campaña':'Carrera guardada')).catch(()=>setSaved('Error al guardar'));
+            return;
+          }
           setSaved('Guardando carrera…');
           // Persist live power charges to progress so the next run picks them up.
           try {
@@ -409,6 +426,8 @@ export function GameView({
         bossMusicBuffer,
         setAudioMessage,
         startingCharges,
+        preferences?.assist,
+        campaign?actors?.[1]:undefined,
       );
 
       gameInstance = game;
@@ -478,9 +497,6 @@ export function GameView({
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) {
-          // Zero-latency: fire basic shot instantly on key press!
-          engine.current?.castPower();
-          // And begin accumulating charge if held down
           engine.current?.startChargePower();
         }
       }
@@ -533,11 +549,7 @@ export function GameView({
         ['e', 'E', 'j', 'J', 'x', 'X', 'q', 'Q'].includes(event.key) ||
         ['KeyE', 'KeyJ', 'KeyX', 'KeyQ'].includes(event.code)
       ) {
-        if ((engine.current?.simulation.powerChargeRatio ?? 0) >= 0.25) {
-          engine.current?.releaseChargePower();
-        } else {
-          engine.current?.simulation.cancelChargingPower();
-        }
+        engine.current?.releaseChargePower();
       }
     };
     const hidden = () => {
@@ -666,6 +678,8 @@ export function GameView({
 
               if (isLeftHalf) {
                 // Left half: start tracking virtual joystick gesture
+                if(activeJoystickPointerId.current!==null)return;
+                gestureUsed.current=false;
                 activeJoystickPointerId.current = e.pointerId;
                 joystickStart.current = { x: localX, y: localY };
                 joystickStartView.current = { x: viewX, y: viewY };
@@ -718,9 +732,12 @@ export function GameView({
                 }
 
                 // Vertical swipe gesture on joystick: Up = Jump, Down = Slide
+                if(gestureUsed.current)return;
                 if (dy < -35 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+                  gestureUsed.current=true;
                   engine.current?.jump();
                 } else if (dy > 35 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+                  gestureUsed.current=true;
                   engine.current?.slide();
                 }
               }
@@ -746,7 +763,7 @@ export function GameView({
                 const localY = e.clientY - rect.top;
                 const dist = Math.hypot(localX - joystickStart.current.x, localY - joystickStart.current.y);
                 // If it was a quick tap without drag, interpret as jump
-                if (dist < 8) {
+                if (!gestureUsed.current && dist < 8) {
                   engine.current?.jump();
                 }
                 activeJoystickPointerId.current = null;
@@ -785,12 +802,7 @@ export function GameView({
               if (activeFirePointerId.current === e.pointerId) {
                 activeFirePointerId.current = null;
                 setFireTouch(null);
-                const ratio = engine.current?.simulation.powerChargeRatio ?? 0;
-                if (ratio >= 0.15) {
-                  engine.current?.releaseChargePower();
-                } else {
-                  engine.current?.simulation.cancelChargingPower();
-                }
+                engine.current?.simulation.cancelChargingPower();
               }
             }}
           />
@@ -848,18 +860,26 @@ export function GameView({
             </div>
           )}
 
+          {hud.cue && hud.phase === 'PLAYING' && <div className={hud.isBossFight ? "route-cue duel-cue":"route-cue"} role="status">
+            {hud.cue === 'double' ? <><ArrowUp/> Doble salto</> : hud.cue === 'jump' ? <><ArrowUp/> Salta</> : <><ArrowDown/> Deslízate</>}
+          </div>}
+          {track.hint && hud.phase==='PLAYING' && !hud.isBossFight && <div className="light-meter" aria-label={`${hud.crystals??0} de 3 cristales`}>
+            {[1,2,3].map(n=><span key={n} className={(hud.crystals??0)>=n?'lit':''}>{(hud.crystals??0)>=n?'◆':'◇'}</span>)}
+            {(hud.lightPulse??0)>0 && <strong role="status">{hud.crystals===3?'¡Escudo!':'+200'}</strong>}
+          </div>}
+          {track.hint && !hud.cue && hud.phase==='PLAYING' && hud.distance<39 && <div className="route-intro">{track.hint}</div>}
           {/* Checkpoint Milestone Banner */}
-          {(hud.checkpoint ?? 0) > 0 && (
+          {(hud.checkpoint ?? 0) > 0 && !hud.isBossFight && hud.phase==='PLAYING' && hud.distance-(hud.checkpointDistance??0)<50 && (
             <div className="in-game-checkpoint-pill">
               <Flag size={14} className="text-emerald-400" />
-              <span>Checkpoint: {hud.checkpointDistance ?? ((hud.checkpoint ?? 0) * 300)} m</span>
+              <span>Punto de control · {hud.checkpointDistance ?? ((hud.checkpoint ?? 0) * 300)} m</span>
             </div>
           )}
 
           {/* Top Video Game Arcade HUD */}
           <div className="game-hud">
             <div className="hud-hearts" aria-label={`Salud: ${hud.lives} corazones`}>
-              {[1, 2, 3].map((i) => (
+              {(preferences?.assist?[1,2,3,4,5]:[1,2,3]).map((i) => (
                 <span
                   key={i}
                   className={`heart-icon ${i <= hud.lives ? 'alive' : 'lost'} ${
@@ -893,7 +913,7 @@ export function GameView({
 
             {/* Speedometer for Speedrunners */}
             <span className="hud-speed" title="Velocidad actual">
-              <Sparkles size={14} /> {hud.speed} km/h
+              <Sparkles size={14} /> {Math.round(hud.speed / 10)} m/s
             </span>
 
             <button
@@ -909,6 +929,7 @@ export function GameView({
             >
               {hud.phase === 'PAUSED' ? <Play size={18} /> : <Pause size={18} />}
             </button>
+            {hud.phase === 'PLAYING' && <button className="hud-exit" aria-label="Salir de la carrera" onClick={onClose}><X size={18}/></button>}
           </div>
 
           {/* Race Progress Bar */}
@@ -968,9 +989,10 @@ export function GameView({
                   {Math.round((hud.bossHealth / (hud.bossMaxHealth || 1)) * 100)}%)
                 </span>
               </div>
+              {track.hint && !hud.bossAttackTell && <small className="boss-instruction">{hud.isChargingPower ? ((hud.powerChargeRatio??0)>=1?'¡Suelta ahora!':'Cargando…') : 'Mantén Atacar para cargar'}</small>}
               {hud.bossAttackTell && hud.bossAttackName && (
                 <div className="boss-tell-banner">
-                  ⚠️ ¡Ataque inminente: {hud.bossAttackName}!
+                  {track.hint ? hud.bossAttackName==='Ataque Aéreo'?'Se acerca un disparo alto':'Se acerca un barrido' : '¡Ataque inminente! '+hud.bossAttackName}
                 </div>
               )}
             </div>
@@ -1021,7 +1043,7 @@ export function GameView({
                     <Play size={18} fill="currentColor" /> Reanudar [P]
                   </button>
                   <button
-                    className="secondary power-store-cta"
+                    className="secondary power-store-cta" hidden={!campaign} disabled={!campaign}
                     tabIndex={-1}
                     onPointerDown={(e) => e.currentTarget.blur()}
                     onClick={(e) => {
@@ -1071,6 +1093,34 @@ export function GameView({
                   </button>
                 </div>
 
+                <div className="pause-zoom"><button
+              aria-label="Acercar cámara"
+              title="Acercar cámara (Tecla +)"
+              onClick={() => {
+                setCurrentZoom((z) => {
+                  const next = Math.min(2.0, Number((z + 0.1).toFixed(1)));
+                  engine.current?.setCameraZoom(next);
+                  return next;
+                });
+              }}
+            >
+              <ZoomIn size={18} />
+              <span>{Math.round(currentZoom * 100)}%</span>
+            </button>
+            <button
+              aria-label="Alejar cámara"
+              title="Alejar cámara (Tecla -)"
+              onClick={() => {
+                setCurrentZoom((z) => {
+                  const next = Math.max(0.6, Number((z - 0.1).toFixed(1)));
+                  engine.current?.setCameraZoom(next);
+                  return next;
+                });
+              }}
+            >
+              <ZoomOut size={18} />
+            </button>
+            </div>
                 <div className="pause-settings-box">
                   <div className="pause-setting-row">
                     <span>Sonido y Efectos</span>
@@ -1106,9 +1156,9 @@ export function GameView({
             <div className="game-overlay auto-progression-overlay">
               <div className="result-card power-select-modal auto-next-card" role="dialog" aria-modal="true" aria-labelledby="next-level-heading">
                 <h2 id="next-level-heading">¡Nivel completado!</h2>
-                <p role="status">Siguiente nivel en {countdown}…</p>
-                <p>Tus poderes se conservan. Comenzarás con {POWERS[selectedPower].name}.</p>
-                <button className="primary" onClick={continueLevel}>Continuar ahora</button>
+                {scene}{!memory&&<p role="status">Siguiente nivel en {countdown}…</p>}
+                <p>Sigues con {POWERS[selectedPower].name} · {completedResult?.score ?? 0} puntos</p>
+                <button className="primary" disabled={saved==='Error al guardar'|| (!!actors&&saved!=='Carrera guardada')} onClick={continueLevel}>Continuar ahora</button>
                 <button className="secondary" onClick={() => { transitioned.current = true; setShowAutoNextModal(false); }}>Cancelar</button>
                 <small>{saved}</small>
               </div>
@@ -1118,12 +1168,13 @@ export function GameView({
           {/* Game Over / Victory Overlay (only shown if not auto-progressing) */}
           {result && !showAutoNextModal && (
             <div className="game-overlay">
-              <div className="result-card" role="status">
+              <div className="result-card" role="status">{result.won && scene}
                 <span className="round-icon">
                   <Flag />
                 </span>
                 <p className="eyebrow">{result.won ? '¡META ALCANZADA!' : 'CADA SALTO CUENTA'}</p>
-                <h2>{result.won ? campaign && !hasNextLevel ? '¡Aventura completada!' : 'Una aventura legendaria.' : 'El camino sigue ahí.'}</h2>
+                <h2>{result.won ? campaign && !hasNextLevel && (!actors||completedChapters(progress)===6) ? '¡Aventura completada!' : 'Una aventura legendaria.' : 'El camino sigue ahí.'}</h2>
+                {!result.won && track.hint && <p>{track.hint}</p>}
                 <div className="result-stats">
                   <div>
                     <strong>{result.score.toLocaleString('es')}</strong>
@@ -1139,22 +1190,9 @@ export function GameView({
                   </div>
                 </div>
                 <div className="game-over-actions-grid">
-                  {/* Show a "Continue to next level" button whenever the player is in
-                      a campaign run. Covers three situations:
-                      1) The auto-next modal was dismissed via "Cancelar"
-                      2) The auto-next modal didn't trigger for any reason
-                      3) The user just finished the LAST level of the campaign —
-                         `onNextLevel` in pilirun.tsx now loops back to the first
-                         level so this button keeps working even at the end.
-
-                      IMPORTANT: We don't gate on `transitioned.current` here —
-                      that ref is set when the user cancels the auto-next modal
-                      to prevent the countdown timer from firing `continueLevel`.
-                      If we also checked it on this button, the user would be
-                      stuck: the Cancel path would lock them out of advancing. */}
-                  {result.won && campaign && nextLevelHandler.current && (
+                  {result.won && campaign && hasNextLevel && nextLevelHandler.current && (
                     <button
-                      className="primary continue-next-level-btn"
+                      className="primary continue-next-level-btn" disabled={!!actors&&saved!=='Carrera guardada'}
                       onClick={() => {
                         transitioned.current = true;
                         const collected = Array.from(
@@ -1166,7 +1204,7 @@ export function GameView({
                         nextLevelHandler.current?.(selectedPower, collected);
                       }}
                     >
-                      <Trophy size={18} /> {hasNextLevel ? 'Continuar al siguiente nivel' : 'Nueva ronda (volver a empezar)'}
+                      <Trophy size={18} /> Continuar al siguiente nivel
                     </button>
                   )}
                   {(hud.checkpoint ?? 0) > 0 && (
@@ -1190,79 +1228,33 @@ export function GameView({
                   </button>
                 </div>
                 <button className="text-button" onClick={onClose}>
-                  Volver al campamento
+                  {campaign?'Volver al campamento':'Volver'}
                 </button>
-                <small>{saved}</small>
+                <small>{campaign&&saved==='Carrera guardada'?'Carrera guardada en este dispositivo':saved}</small>
               </div>
             </div>
           )}
 
-          <div className="game-floating-controls" aria-label="Controles de vista">
-            <button
-              aria-label="Acercar cámara"
-              title="Acercar cámara (Tecla +)"
-              onClick={() => {
-                setCurrentZoom((z) => {
-                  const next = Math.min(2.0, Number((z + 0.1).toFixed(1)));
-                  engine.current?.setCameraZoom(next);
-                  return next;
-                });
-              }}
-            >
-              <ZoomIn size={18} />
-              <span>{Math.round(currentZoom * 100)}%</span>
-            </button>
-            <button
-              aria-label="Alejar cámara"
-              title="Alejar cámara (Tecla -)"
-              onClick={() => {
-                setCurrentZoom((z) => {
-                  const next = Math.max(0.6, Number((z - 0.1).toFixed(1)));
-                  engine.current?.setCameraZoom(next);
-                  return next;
-                });
-              }}
-            >
-              <ZoomOut size={18} />
-            </button>
-            <button
-              aria-label="Alternar cámara 1ª persona / lateral"
-              onClick={() => engine.current?.toggleCameraView()}
-            >
-              <Camera size={18} />
-              <span>{hud.cameraView === 'first_person' ? 'Lateral' : '1ª persona'}</span>
-            </button>
-            <button
-              aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-              onClick={() => void toggleFullscreen()}
-            >
-              {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
-            </button>
-            <button aria-label="Salir de la carrera" onClick={onClose}>
-              <X size={18} />
-            </button>
-          </div>
-
           {/* Pre-World Power Selector Modal (Kid-Friendly 6+) */}
           {!hasConfirmedPower && (
             <div className="game-overlay pre-world-power-overlay">
-              <div className="result-card power-select-modal">
+              <div className="result-card power-select-modal">{scene}
                 <div className="power-modal-header">
                   <span className="round-icon">
                     <Swords size={28} />
                   </span>
-                  <h2>¡Elige tu Poder Mágico!</h2>
+                  <h2 aria-label="¡Elige tu Poder Mágico!">Elige tu poder</h2>
                   <p>
-                    Selecciona el poder que usarás en <strong>{track.name}</strong>.
+                    <strong>{track.name}</strong>
                     {track.boss && (
                       <span className="boss-intel-badge">
-                        Jefe del Mundo: <strong>{track.boss.name}</strong> ({track.boss.element})
+                        Jefe · <strong>{track.boss.name}</strong>
                       </span>
                     )}
                   </p>
                 </div>
 
-                <div className="power-cards-grid">
+                <div className="power-cards-grid" aria-label="Poderes disponibles">
                   {(Object.values(POWERS) as Power[]).map((power) => {
                     const eff = track.boss ? getPowerEffectiveness(power.element, track.boss) : 'normal';
                     const effLabel = EFFECTIVENESS_LABELS[eff];
@@ -1273,7 +1265,7 @@ export function GameView({
                         key={power.id}
                         type="button"
                         className={`power-select-card ${isSelected ? 'selected' : ''}`}
-                        onClick={() => setSelectedPower(power.id)}
+                        aria-pressed={isSelected} aria-label={power.name} onClick={() => setSelectedPower(power.id)}
                       >
                         <div className="power-icon-circle" style={{ backgroundColor: power.color }}>
                           <span>{power.icon}</span>
@@ -1293,6 +1285,7 @@ export function GameView({
                   })}
                 </div>
 
+                <div className="power-preview" aria-live="polite"><strong>{POWERS[selectedPower].name}</strong> · {POWERS[selectedPower].description} {track.boss && <strong> · {EFFECTIVENESS_LABELS[getPowerEffectiveness(POWERS[selectedPower].element,track.boss)].label}</strong>}</div>
                 <div className="power-modal-footer">
                   <div className="time-of-day-info">
                     {TIME_PERIODS[resolvedTimeOfDay].sunMoonType === 'sun' ? (
@@ -1314,7 +1307,7 @@ export function GameView({
             </div>
           )}
 
-          <div className="touch-controls">
+          <div className="touch-controls" data-cue={hud.cue} data-active={hasConfirmedPower && hud.phase === "PLAYING"}>
             {hud.isBossFight && ([-1, 1] as const).map((direction) => <button key={direction}
               aria-label={direction < 0 ? 'Retroceder' : 'Avanzar'} disabled={hud.phase !== 'PLAYING'}
               onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); moveInput(`touch:${event.pointerId}`, direction); }}
@@ -1336,27 +1329,14 @@ export function GameView({
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.currentTarget.setPointerCapture(e.pointerId);
-                engine.current?.castPower();
                 engine.current?.startChargePower();
               }}
-              onPointerUp={() => {
-                if ((engine.current?.simulation.powerChargeRatio ?? 0) >= 0.25) {
-                  engine.current?.releaseChargePower();
-                } else {
-                  engine.current?.simulation.cancelChargingPower();
-                }
-              }}
-              onPointerCancel={() => {
-                engine.current?.simulation.cancelChargingPower();
-              }}
+              onPointerUp={() => engine.current?.releaseChargePower()}
+              onPointerCancel={() => engine.current?.simulation.cancelChargingPower()}
               onLostPointerCapture={() => {
-                if ((engine.current?.simulation.powerChargeRatio ?? 0) >= 0.25) {
-                  engine.current?.releaseChargePower();
-                } else {
-                  engine.current?.simulation.cancelChargingPower();
-                }
+                if (engine.current?.simulation.isChargingPower) engine.current.simulation.cancelChargingPower();
               }}
-              title="Mantén presionado para cargar el disparo mágico (estilo Mega Buster)"
+              title="Toca para lanzar o mantén pulsado para cargar"
             >
               <span>{POWERS[selectedPower].icon}</span> {hud.isChargingPower ? `¡Cargando ${Math.round((hud.powerChargeRatio ?? 0) * 100)}%!` : 'Atacar'}
             </button>
@@ -1394,11 +1374,11 @@ export function GameView({
         </div>
 
         {/* Power ammo indicator — also doubles as a "open shop" hint */}
-        {hasConfirmedPower && (
+        {hasConfirmedPower && campaign && hud.phase === 'PLAYING' && (
           <button
             type="button"
             className="power-ammo-pill"
-            onClick={() => setShowStore(true)}
+            onClick={() => {engine.current?.pause();setShowStore(true)}}
             aria-label="Abrir Bazar de Poderes — ver cargas de poderes"
             title="Abrir Bazar de Poderes Mágicos"
           >
@@ -1409,7 +1389,7 @@ export function GameView({
             }`}>
               {progress.powerCharges?.[selectedPower] ?? 0}
             </strong>
-            <span className="power-ammo-shop-cta" aria-hidden="true">+ Comprar</span>
+            <span className="power-ammo-shop-cta" aria-hidden="true">+</span>
           </button>
         )}
 

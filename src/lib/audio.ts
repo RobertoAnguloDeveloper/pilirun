@@ -52,6 +52,7 @@ class AudioEngine {
   }
 
   async unlock() {
+    if(typeof AudioContext==='undefined')return;
     const ctx = this.ensure();
     if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
       try {
@@ -101,6 +102,7 @@ class AudioEngine {
   }
 
   async play(source?: AudioBuffer | MusicSource, loopStart = 0, loopEnd = 0) {
+    if(typeof AudioContext==='undefined')return;
     const ticket = ++this.ticket;
     await this.unlock();
     if (ticket !== this.ticket) return;

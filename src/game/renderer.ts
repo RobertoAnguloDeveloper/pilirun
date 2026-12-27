@@ -1,4 +1,5 @@
 import { frameScale, drawGroundedSprite, measureSprite, pixelBounds, playerVisualHeight, proportionalSpriteHeight } from '../lib/sprite-geometry';
+import { vistas } from '../lib/adventures';
 import { WORLDS } from '../lib/worlds';
 import { TIME_PERIODS, type TimeOfDay } from '../lib/environment';
 import { obstacleHealth } from '../lib/obstacles';
@@ -730,6 +731,7 @@ interface ShatterParticle {
 }
 
 const GENERATED_VISUALS = {
+  ...vistas,
   log: '/assets/generated/obstacle-log.webp',
   rock: '/assets/generated/obstacle-rock.webp',
   branch: '/assets/generated/obstacle-branch.webp',
@@ -768,6 +770,16 @@ const GENERATED_VISUALS = {
   scenario_volcano_cavern: '/assets/generated/scenario-volcano-cavern.webp',
 } as const;
 
+class SceneImages extends Map<keyof typeof GENERATED_VISUALS,HTMLImageElement>{
+  override get(key:keyof typeof GENERATED_VISUALS){
+    const cached=super.get(key);
+    if(cached||!Object.hasOwn(GENERATED_VISUALS,key))return cached;
+    const image=new Image();
+    image.src=GENERATED_VISUALS[key];
+    this.set(key,image);
+    return image;
+  }
+}
 export class Renderer {
   private pixelContentBounds?: ReturnType<typeof pixelBounds>;
   private image?: HTMLImageElement;
@@ -784,21 +796,19 @@ export class Renderer {
   private customImages = new Map<string, HTMLImageElement>();
   private customImageUrls: string[] = [];
   private visibleItems: TrackItem[] = [];
-  private generatedVisuals = new Map<keyof typeof GENERATED_VISUALS, HTMLImageElement>();
+  private generatedVisuals = new SceneImages();
+  private guide?:HTMLImageElement;
+  private guideHeight=0;
 
   constructor(
     private ctx: CanvasRenderingContext2D,
     private character: Character,
     private scenario?: Scenario,
     scenarioAssets: ScenarioAsset[] = [],
+    companion?:Character,
   ) {
-    for (const [key, source] of Object.entries(GENERATED_VISUALS) as Array<
-      [keyof typeof GENERATED_VISUALS, string]
-    >) {
-      const image = new Image();
-      image.src = source;
-      this.generatedVisuals.set(key, image);
-    }
+    const source=companion?.image??companion?.frames?.run?.[0];
+    if(source){this.guide=new Image();this.guide.src=source}
     if (character.pixels) this.pixelContentBounds = pixelBounds(character.pixels);
     if (character.image) {
       this.image = new Image();
@@ -851,7 +861,7 @@ export class Renderer {
   destroy() {
     for (const url of this.customImageUrls) URL.revokeObjectURL(url);
     this.customImageUrls.length = 0;
-    this.customImages.clear();
+    this.customImages.clear();this.generatedVisuals.clear();
   }
 
   private getStandingBoundsHeight(): number {
@@ -869,7 +879,7 @@ export class Renderer {
     const ctx = this.ctx;
 
     // Check for newly destroyed obstacles to spawn shatter particles
-    if (game.destroyedObstacles.length > 0) {
+    if (!reduced && game.destroyedObstacles.length > 0) {
       for (const item of game.destroyedObstacles) {
         if (!this.processedDestroyedIds.has(item.id)) {
           this.processedDestroyedIds.add(item.id);
@@ -1197,14 +1207,13 @@ export class Renderer {
       ctx.translate(point.center, point.y - (item.y ?? 0) * point.scale);
       ctx.shadowColor = 'rgba(0,0,0,.35)';
       ctx.shadowBlur = 12 * point.scale;
-      if (item.visual?.source === 'custom') {
-        const image = this.customImages.get(item.visual.assetId);
-        if (image?.complete) {
-          const objectWidth = (item.width ?? 100) * point.scale;
-          const objectHeight = (item.height ?? 100) * point.scale;
-          ctx.drawImage(image, -objectWidth / 2, -objectHeight, objectWidth, objectHeight);
-        } else this.drawItem3D(ctx, item.kind, 120 * point.scale, game.elapsed);
-      } else this.drawItem3D(ctx, item.kind, 120 * point.scale, game.elapsed);
+      if (item.crystal) {
+        ctx.scale(point.scale*2,point.scale*2);this.drawCrystal(ctx,0);
+      } else if(!this.scenarioSprite(item,point.scale)){
+        if(item.y!==undefined && item.kind==='coin')ctx.translate(0,72*point.scale);
+        if(item.y!==undefined && item.kind==='ring')ctx.translate(0,156*point.scale);
+        this.drawItem3D(ctx,item.kind,120*point.scale,game.elapsed);
+      }
       ctx.restore();
     }
 
@@ -1334,81 +1343,63 @@ export class Renderer {
   ) {
     const ctx = this.ctx;
     const ground = height * 0.79;
-    const spire = this.generatedVisuals.get('spire');
-    if (spire?.complete && spire.naturalWidth) {
-      const drift = game.distance * 0.13;
-      const start = Math.floor((drift - 520) / 520);
-      const end = Math.ceil((drift + width + 520) / 520);
-      ctx.save();
-      ctx.globalAlpha = game.track.world === 'volcano' ? 0.42 : 0.28;
-      for (let index = start; index <= end; index++) {
-        const x = index * 520 - drift;
-        const h = (170 + Math.abs(index % 3) * 28) * scale;
-        ctx.drawImage(spire, x - h * 0.42, ground - h, h * 0.84, h);
+    const art = this.generatedVisuals.get(game.track.world);
+    if (!art?.complete || !art.naturalWidth) return;
+    const forest = game.track.world === 'forest';
+    const horizon = forest ? 0.88 : 0.985;
+    const h = Math.max(ground / horizon, (width + 60) * art.naturalHeight / art.naturalWidth);
+    const w = h * art.naturalWidth / art.naturalHeight;
+    const offset = reduced ? 0 : Math.sin(game.distance / 1300) * 24;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, ground + 2);
+    ctx.clip();
+    const top = ground - h*horizon;
+    ctx.drawImage(art, (width-w)*(forest?0.68:0.52) - offset, forest ? top : top*0.17, w, h);
+    ctx.fillStyle = game.timeOfDay === 'night' ? 'rgba(15,24,81,.32)' : 'rgba(4,48,54,.09)';
+    ctx.fillRect(0,0,width,ground);
+    // Different depths, deterministic positions, no per-frame particle allocations.
+    if (!reduced) {
+      ctx.fillStyle=game.track.world==='volcano'?'#ffbe4a':'#fff8c2';
+      for(let n=0;n<22;n++){
+        const x=(width+((n*193-game.distance*(0.12+(n%3)*0.13))%width))%width;
+        const y=ground*(0.14+(n*37%57)/100)+10*Math.sin(n+game.elapsed*1.5);
+        ctx.globalAlpha=0.42+0.28*Math.sin(n+game.elapsed*2);
+        ctx.beginPath();ctx.arc(x,y,1+(n%3)*0.55,0,Math.PI*2);ctx.fill();
       }
-      ctx.restore();
     }
-
-    if (game.track.world === 'neon') {
-      const neonCity = this.generatedVisuals.get('scenario_neon_city');
-      if (neonCity?.complete && neonCity.naturalWidth) {
-        const drift = (game.distance * 0.15) % width;
-        ctx.save();
-        ctx.globalAlpha = 0.65;
-        const scenH = height * 0.48;
-        ctx.drawImage(neonCity, -drift, ground - scenH, width, scenH);
-        ctx.drawImage(neonCity, width - drift, ground - scenH, width, scenH);
-        ctx.restore();
-      }
-      return;
-    }
-    if (game.track.world === 'volcano') {
-      const volcanoCavern = this.generatedVisuals.get('scenario_volcano_cavern');
-      if (volcanoCavern?.complete && volcanoCavern.naturalWidth) {
-        const drift = (game.distance * 0.18) % width;
-        ctx.save();
-        ctx.globalAlpha = 0.7;
-        const scenH = height * 0.52;
-        ctx.drawImage(volcanoCavern, -drift, ground - scenH, width, scenH);
-        ctx.drawImage(volcanoCavern, width - drift, ground - scenH, width, scenH);
-        ctx.restore();
-      }
-      return;
-    }
-    const pine = this.generatedVisuals.get('pine');
-    const oak = this.generatedVisuals.get('oak');
-    const foliage = this.generatedVisuals.get('foliage');
-    const drift = game.distance * 0.43;
-    const start = Math.floor((drift - 300) / 300);
-    const end = Math.ceil((drift + width + 300) / 300);
-    for (let index = start; index <= end; index++) {
-      const image = index % 3 === 0 ? oak : pine;
-      if (!image?.complete || !image.naturalWidth) continue;
-      const x = playerX + index * 300 - drift;
-      const treeHeight = (145 + Math.abs(index % 4) * 17) * scale;
-      const sway = reduced ? 0 : Math.sin(game.elapsed * 1.15 + index * 1.7) * 0.018;
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      ctx.translate(x, ground);
-      ctx.rotate(sway);
-      ctx.drawImage(image, -treeHeight * 0.42, -treeHeight, treeHeight * 0.84, treeHeight);
-      ctx.restore();
-    }
-    if (foliage?.complete && foliage.naturalWidth) {
-      const foregroundDrift = game.distance * 0.62;
-      const foregroundStart = Math.floor((foregroundDrift - 190) / 190);
-      const foregroundEnd = Math.ceil((foregroundDrift + width + 190) / 190);
-      ctx.save();
-      ctx.globalAlpha = 0.82;
-      for (let index = foregroundStart; index <= foregroundEnd; index++) {
-        const x = playerX + index * 190 - foregroundDrift;
-        const bob = reduced ? 0 : Math.sin(game.elapsed * 1.8 + index) * 1.5;
-        ctx.drawImage(foliage, x - 48 * scale, ground - 52 * scale + bob, 96 * scale, 54 * scale);
-      }
-      ctx.restore();
-    }
+    ctx.restore();
   }
 
+  private drawCrystal(ctx:CanvasRenderingContext2D,pulse:number) {
+    ctx.save();
+    ctx.scale(1+pulse,1+pulse);
+    ctx.fillStyle='#46238a';ctx.strokeStyle='#fff7b2';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(16,0);ctx.lineTo(0,22);ctx.lineTo(-16,0);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#65fbff';
+    ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(11,0);ctx.lineTo(0,16);ctx.lineTo(-11,0);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#9960ff';ctx.beginPath();ctx.moveTo(-11,0);ctx.lineTo(0,16);ctx.lineTo(11,0);ctx.fill();
+    ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(-11,0);ctx.lineTo(0,-4);ctx.fill();
+    ctx.restore();
+  }
+
+  private scenarioSprite(item:TrackItem,scale:number){
+    if(!item.visual)return false;
+    const img=item.visual.source==='custom'?this.customImages.get(item.visual.assetId):
+      ['log','rock','branch','drone','golem','magma_fiend'].includes(item.kind)?this.generatedVisuals.get(item.kind as keyof typeof GENERATED_VISUALS):undefined;
+    const ctx=this.ctx,w=(item.width??60)*scale,h=(item.height??60)*scale;
+    ctx.save();ctx.translate(0,-h/2);ctx.rotate((item.rotation??0)*Math.PI/180);
+    ctx.globalAlpha*=item.opacity??1;
+    if(img?.naturalWidth)ctx.drawImage(img,-w/2,-h/2,w,h);
+    else{
+      ctx.fillStyle=item.kind==='coin'?'#ffcf40':item.kind==='spring'?'#78eede':'#315556';
+      ctx.beginPath();ctx.roundRect(-w/2,-h/2,w,h,Math.min(w,h)*0.25);ctx.fill();
+      ctx.strokeStyle='#fff';ctx.stroke();ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='bold '+Math.min(w,h)*0.66+'px sans-serif';ctx.fillStyle='#fff';
+      ctx.fillText(item.kind==='coin'?'★':item.kind==='ring'?'◯':item.kind==='spring'?'↑':item.kind.startsWith('power_')?'✦':item.kind==='time'?'+':'!',0,0)
+    }
+    ctx.restore();return true;
+  }
   private drawGeneratedObstacle(
     ctx: CanvasRenderingContext2D,
     kind: 'log' | 'rock' | 'branch',
@@ -1585,7 +1576,10 @@ export class Renderer {
       ground = height * 0.79,
       baseScale = Math.min(1, height / 430),
       zoom = game.cameraZoom ?? 1.0,
-      scale = baseScale * zoom,
+      // Pull back over the last stretch, before the guardian launches an attack.
+      duel = game.track.hint && game.bossEntity && !game.bossEntity.defeated
+        ? Math.max(0, Math.min(1,(game.furthestDistance-game.track.length+1180)/380)) : 0,
+      scale = baseScale * zoom - duel*Math.max(0,baseScale*zoom - width*0.75/400),
       charScale = game.characterScale,
       px = width * 0.23;
 
@@ -1622,13 +1616,10 @@ export class Renderer {
       ctx.ellipse(0, 2, item.kind === 'branch' ? 34 : 28, 7, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (item.visual?.source === 'custom') {
-        const image = this.customImages.get(item.visual.assetId);
-        if (image?.complete) {
-          const itemW = item.width ?? 60;
-          const itemH = item.height ?? 60;
-          ctx.drawImage(image, -itemW / 2, -itemH, itemW, itemH);
-        } else this.drawItemSide(ctx, item.kind);
+      if(item.crystal){
+        ctx.translate(0,-(item.y??62));this.drawCrystal(ctx,reduced?0:0.09*Math.sin(game.elapsed*6));
+      } else if(item.visual){
+        ctx.save();ctx.translate(0,-(item.y??0));this.scenarioSprite(item,1);ctx.restore();
       } else if (
         (item.kind === 'log' || item.kind === 'rock' || item.kind === 'branch') &&
         this.drawGeneratedObstacle(ctx, item.kind, game.elapsed, item.x)
@@ -1666,6 +1657,7 @@ export class Renderer {
         ctx.fillText(orb.icon, 0, orbY);
         ctx.restore();
       } else if (item.kind === 'coin') {
+        if(item.y!==undefined)ctx.translate(0,62-item.y);
         const coinTurn = Math.max(0.18, Math.abs(Math.cos(game.elapsed * 5 + item.x * 0.01)));
         ctx.scale(coinTurn, 1);
         ctx.fillStyle = '#ffe08a';
@@ -1693,7 +1685,7 @@ export class Renderer {
         ctx.strokeStyle = '#06b6d4';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(0, -125, 24, 0, Math.PI * 2);
+        ctx.arc(0, -(item.y??125), 24, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = '#67e8f9';
         ctx.lineWidth = 2;
@@ -1811,7 +1803,20 @@ export class Renderer {
     }
 
     // 2b. Dynamic Player Movement Effects (Footstep dust, speed trails, slide sparks, power motes)
-    this.drawPlayerMovementVFX(game, px, ground, scale, charScale);
+    if(!reduced)this.drawPlayerMovementVFX(game, px, ground, scale, charScale);
+    if(this.guide?.naturalWidth){
+      this.guideHeight+= (game.height-this.guideHeight)*(reduced?1:0.12);
+      const size=34*scale, pulse=reduced?0:Math.sin(game.elapsed*4)*3;
+      ctx.save();
+      ctx.translate(px-56*scale,ground-(this.guideHeight+68+pulse)*scale);
+      const light=ctx.createRadialGradient(0,0,0,0,0,size);
+      light.addColorStop(0,'#fff8ae');light.addColorStop(1,'#ffe76600');
+      ctx.fillStyle=light;ctx.fillRect(-size,-size,size*2,size*2);
+      const factor=size/Math.max(this.guide.naturalWidth,this.guide.naturalHeight);
+      const w=this.guide.naturalWidth*factor,h=this.guide.naturalHeight*factor;
+      ctx.drawImage(this.guide,-w/2,-h/2,w,h);
+      ctx.restore();
+    }
 
     // 3. Render Ground Contact Shadow (exactly at ground line)
     ctx.save();
@@ -1840,6 +1845,20 @@ export class Renderer {
     // Character vertical origin: exact ground minus altitude height
     ctx.save();
     ctx.translate(px, ground - game.height * scale);
+    if(game.lightPulse>0 && !reduced){
+      ctx.save();
+      const t=1-game.lightPulse/1.1;
+      ctx.globalAlpha=1-t;
+      ctx.strokeStyle='#9cfaff';ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(0,-34,32+t*65,0,Math.PI*2);ctx.stroke();
+      for(let i=0;i<9;i++){
+        const angle=i*Math.PI*2/9+t;
+        const r=36+t*70;
+        ctx.fillStyle=i%2?'#fff8ae':'#70ffff';
+        ctx.fillRect(Math.cos(angle)*r,Math.sin(angle)*r-34,5,5);
+      }
+      ctx.restore();
+    }
     ctx.scale(game.facing, 1);
     if (hitAngle !== 0 && game.height > 0) ctx.rotate(hitAngle);
 
@@ -2239,7 +2258,9 @@ export class Renderer {
     }
     ctx.restore();
 
-    if (game.bossEntity) this.drawBoss(game, px + (game.bossEntity.x - game.distance) * scale, ground - game.bossEntity.y * scale, scale);
+    if (game.bossEntity && (!game.track.hint || game.inBossFight || game.bossEntity.defeated)) {
+      this.drawBoss(game, px + (game.bossEntity.x - game.distance) * scale, ground - game.bossEntity.y * scale, scale);
+    }
 
     // 8. Render Projectile Impact Feedback (Expanding Shockwave Ring & Floating Damage Numbers)
     if (game.damageFeedbacks.length > 0) {
@@ -2496,7 +2517,7 @@ export class Renderer {
         ctx.lineWidth = 3;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        const warningY = game.bossEntity.nextAttackType === 'high' ? -25 * scale : 25 * scale;
+        const warningY = game.track.hint ? (game.bossEntity.y-(game.bossEntity.nextAttackType==='high'?52:16))*scale : game.bossEntity.nextAttackType === 'high' ? -25 * scale : 25 * scale;
         ctx.moveTo(-220 * scale, warningY);
         ctx.lineTo(0, warningY);
         ctx.stroke();
@@ -2582,6 +2603,7 @@ export class Renderer {
         }
       }
 
+      if (!game.track.hint) {
       // Boss Overhead Health Bar
       const barWidth = 140 * scale;
       const barHeight = 12 * scale;
@@ -2599,6 +2621,7 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillText(boss.name, 0, -bossSize * 0.75 - barHeight - 4);
 
+      }
       // Boss Hit Flash overlay (subtle red damage flash on borders, no solid white circle)
       if (bossFlash > 0) {
         ctx.save();

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import '../components/story.css';
 export const metadata: Metadata = {
   applicationName: 'PiliRun',
   title: 'PiliRun — Tu mundo, tu ritmo',

@@ -48,13 +48,21 @@ export class Simulation {
     if (this.phase !== 'PLAYING') return 0;
     return Math.max(0, (SPEED + (this.boost > 0 ? 120 : 0) - (this.hurt > 1.0 ? 90 : 0)) * (this.boost > 0 ? 1.3 : 1));
   }
+  /** Distance covered during a reaction window, including an expiring ring boost. */
+  approach(seconds: number) {
+    const boosted = Math.min(seconds, this.boost);
+    return boosted * this.speed + (seconds - boosted) * (this.boost>0 ? SPEED : this.speed);
+  }
   setMoveAxis(axis: -1 | 0 | 1) {
     this.moveAxis = this.phase === 'PLAYING' ? axis : 0;
     if (this.inBossFight && this.moveAxis) this.facing = this.moveAxis;
   }
   height = 0;
   velocity = 0;
+  crystals = 0;
+  lightPulse = 0;
   jumps = 0;
+  private jumpBuffer = 0;
   coins = 0;
   lives = 3;
   energy = 100;
@@ -168,8 +176,8 @@ export class Simulation {
     if (track.boss) {
       this.boss = { ...track.boss };
       this.bossEntity = {
-        x: track.length - 280,
-        y: 60,
+        x: track.length - (track.hint ? 520 : 280),
+        y: track.hint ? 90 : 60,
         vx: 0,
         vy: 0,
         health: track.boss.health,
@@ -204,7 +212,12 @@ export class Simulation {
     this.cameraView = this.cameraView === 'side' ? 'first_person' : 'side';
   }
   jump() {
-    if (this.phase !== 'PLAYING' || this.jumps >= 2) return;
+    if (this.phase !== 'PLAYING') return;
+    if (this.jumps >= 2) {
+      if (this.velocity < 0) this.jumpBuffer = 0.11;
+      return;
+    }
+    this.jumpBuffer = 0;
     this.velocity = JUMP * (this.jumps === 1 ? 0.9 : 1.05);
     this.jumps++;
     this.animationElapsed = 0;
@@ -214,7 +227,7 @@ export class Simulation {
   duck() {
     if (this.phase === 'PLAYING') {
       if (this.height < 5) {
-        this.slide = 0.45;
+        this.slide = this.track.hint ? 0.6 : 0.45;
         this.animationElapsed = 0;
       } else {
         this.velocity = Math.min(this.velocity, -650);
@@ -222,7 +235,7 @@ export class Simulation {
     }
   }
   togglePause() {
-    if (this.phase === 'PLAYING') { this.phase = 'PAUSED'; this.moveAxis = 0; }
+    if (this.phase === 'PLAYING') { this.cancelChargingPower(); this.phase = 'PAUSED'; this.moveAxis = 0; }
     else if (this.phase === 'PAUSED') this.phase = 'PLAYING';
   }
 
@@ -240,6 +253,7 @@ export class Simulation {
     this.height = 0;
     this.velocity = 0;
     this.jumps = 0;
+    this.jumpBuffer = 0;
     this.slide = 0;
     this.boost = 0;
     this.hurt = 2.0; // 2 seconds of spawn invulnerability
@@ -259,7 +273,7 @@ export class Simulation {
    * Start charging equipped power (Mega Man Buster style)
    */
   startChargingPower() {
-    if (this.phase !== 'PLAYING') return;
+    if (this.phase !== 'PLAYING' || this.isChargingPower) return;
     const power = POWERS[this.activePowerId];
     if (this.energy < 10) return;
     this.isChargingPower = true;
@@ -401,6 +415,7 @@ export class Simulation {
       return;
     }
 
+    this.lightPulse = Math.max(0,this.lightPulse - dt);
     this.elapsed += dt;
     if (this.bossEntity?.defeated)
       this.bossEntity.defeatTimer = Math.max(0, this.bossEntity.defeatTimer - dt);
@@ -457,7 +472,9 @@ export class Simulation {
       this.height = 0;
       this.velocity = 0;
       this.jumps = 0;
+      if (this.jumpBuffer > 0) this.jump();
     }
+    this.jumpBuffer = Math.max(0,this.jumpBuffer - dt);
     if (this.height > 600) {
       this.height = 600;
       this.velocity = Math.min(0, this.velocity);
@@ -482,8 +499,8 @@ export class Simulation {
     if (this.bossEntity && !this.bossEntity.defeated && isClimax) {
       const bossDistX = Math.abs(this.bossEntity.x - this.distance);
       const bossRadius = 45 * (this.boss?.size ?? 1);
-      const playerRadius = PLAYER_HALF_WIDTH * this.characterScale;
-      const playerY = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT / 2 : PLAYER_HEIGHT / 2) * this.characterScale;
+      const playerRadius = PLAYER_HALF_WIDTH;
+      const playerY = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT / 2 : PLAYER_HEIGHT / 2);
 
       if (bossDistX < bossRadius + playerRadius && Math.abs(this.bossEntity.y - playerY) < bossRadius + 20) {
         if (this.shield > 0) {
@@ -514,14 +531,15 @@ export class Simulation {
             this.perfects++;
             this.streak++;
             if (this.streak % 3 === 0) {
-              this.shield = 4;
+              this.shield = Math.max(this.shield, 4);
               this.events.push('power');
             }
           }
         }
         continue;
       }
-      if (Math.abs(dx) < (item.width ?? 16) / 2 + PLAYER_HALF_WIDTH * this.characterScale) this.collide(item);
+      const reach = item.kind === 'coin' ? 12 : 0;
+      if (Math.abs(dx) < (item.width ?? 16) / 2 + PLAYER_HALF_WIDTH + reach) this.collide(item);
     }
 
     if (this.time <= 0 || this.lives <= 0) {
@@ -538,7 +556,7 @@ export class Simulation {
     this.bossEntity.animFrame = (this.bossEntity.animFrame + dt * 6) % 4;
 
     const boss = this.bossEntity;
-    const playerY = this.height + (this.slide > 0 ? 16 : 29) * this.characterScale;
+    const playerY = this.height + (this.slide > 0 ? 16 : 29);
     if (boss.chargeTimer > 0) {
       boss.chargeTimer -= dt;
       boss.x = Math.max(0, Math.min(this.track.length, boss.x + boss.vx * dt));
@@ -549,7 +567,7 @@ export class Simulation {
     if (boss.recoveryTimer > 0) { boss.recoveryTimer -= dt; return; }
     // Maintain tactical standoff distance in front of player (280px) rather than rushing on top of player!
     const targetX = this.distance + 280;
-    const dx = targetX - boss.x, dy = playerY - boss.y;
+    const dx = targetX - boss.x, dy = (this.track.hint ? 90 : playerY) - boss.y;
     const length = Math.max(1, Math.hypot(dx, dy));
     const speed = boss.isTelegraphing ? 45 : Math.max(45, this.boss.speed || 145);
     boss.x += dx / length * Math.min(length, speed * dt);
@@ -566,20 +584,23 @@ export class Simulation {
         this.bossEntity.attackTimer = Math.max(1.6, this.boss.attackFrequency);
 
         const isHigh = this.bossEntity.nextAttackType === 'high';
-        const projY = this.height + (isHigh ? 52 : 16) * this.characterScale;
+        const lane = this.track.hint && !this.track.custom;
+        const projY = (lane ? 0 : this.height) + (isHigh ? 52 : 16);
         const aimX = this.distance - boss.x, aimY = projY - boss.y;
         const aimLength = Math.max(1, Math.hypot(aimX, aimY));
         boss.vx = aimX / aimLength * 430; boss.vy = aimY / aimLength * 430;
-        boss.chargeTimer = 0.6;
+        // In the campaign, the advertised lane must stay safe for the entire dodge.
+        boss.chargeTimer = lane ? 0 : 0.6;
+        if (lane) boss.recoveryTimer = 0.72;
         const projSpeed = this.boss.projectileSpeed || 380;
 
         this.projectiles.push({
           id: crypto.randomUUID(),
           sender: 'boss',
           x: boss.x,
-          y: boss.y,
-          vx: aimX / aimLength * projSpeed,
-          vy: aimY / aimLength * projSpeed,
+          y: lane ? projY : boss.y,
+          vx: lane ? Math.sign(aimX || -1)*projSpeed : aimX / aimLength * projSpeed,
+          vy: lane ? 0 : aimY / aimLength * projSpeed,
           damage: this.boss.damage,
           element: this.boss.element,
           type: this.boss.projectileType,
@@ -645,7 +666,7 @@ export class Simulation {
         const isBossTargetable = !!(
           this.bossEntity &&
           !this.bossEntity.defeated &&
-          (this.encounterStarted || (this.bossEntity.x >= minVisibleX && this.bossEntity.x <= maxVisibleX))
+          (this.encounterStarted || (!this.track.hint && this.bossEntity.x >= minVisibleX && this.bossEntity.x <= maxVisibleX))
         );
 
         if (isBossTargetable && this.bossEntity) {
@@ -746,8 +767,8 @@ export class Simulation {
       if (p.sender === 'boss') {
         {
           const playerBottom = this.height;
-          const playerTop = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT : PLAYER_HEIGHT) * this.characterScale;
-          const hit = segmentHit(previousX, previousY, p.x, p.y, this.distance - PLAYER_HALF_WIDTH * this.characterScale - p.size / 2, this.distance + PLAYER_HALF_WIDTH * this.characterScale + p.size / 2, playerBottom - p.size / 2, playerTop + p.size / 2) !== Infinity;
+          const playerTop = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT : PLAYER_HEIGHT);
+          const hit = segmentHit(previousX, previousY, p.x, p.y, this.distance - PLAYER_HALF_WIDTH - p.size / 2, this.distance + PLAYER_HALF_WIDTH + p.size / 2, playerBottom - p.size / 2, playerTop + p.size / 2) !== Infinity;
 
           if (hit) {
             this.projectiles.splice(i, 1);
@@ -794,7 +815,7 @@ export class Simulation {
     const itemHeight =
       item.height ?? (item.kind === 'branch' ? 38 : item.kind === 'ring' ? 48 : item.kind === 'drone' ? 36 : item.kind === 'golem' ? 50 : 40);
     const playerBottom = this.height;
-    const playerTop = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT : PLAYER_HEIGHT) * this.characterScale;
+    const playerTop = this.height + (this.slide > 0 ? PLAYER_SLIDE_HEIGHT : PLAYER_HEIGHT);
     const overlapsVertically = playerTop >= itemY && playerBottom <= itemY + itemHeight;
 
     // In-Run Collectible Elemental Powers
@@ -813,7 +834,7 @@ export class Simulation {
 
         if (unlockedId) {
           this.collectedPowers.add(unlockedId);
-          this.activePowerId = unlockedId;
+          if (!this.track.hint) this.activePowerId = unlockedId;
           const current = this.powerCharges.get(unlockedId) ?? 0;
           this.powerCharges.set(unlockedId, current + 3);
         }
@@ -823,7 +844,15 @@ export class Simulation {
 
     if (item.kind === 'coin') {
       if (overlapsVertically || Math.abs(this.height - itemY) < 70) {
-        this.coins++;
+        if (item.crystal) {
+          this.crystals++;
+          this.lightPulse = 1.1;
+          this.energy = Math.min(this.maxEnergy, this.energy + 15);
+          if (this.crystals === 3) {
+            this.shield = Math.max(this.shield, 7);
+            this.events.push('power');
+          }
+        } else this.coins++;
         this.energy = Math.min(this.maxEnergy, this.energy + 5);
         this.consumed.add(item.id);
         this.events.push('coin');
@@ -833,7 +862,7 @@ export class Simulation {
     if (item.kind === 'spring') {
       // Vertical launcher: propels player high into the sky for vertical speedrun
       if (Math.abs(this.height - itemY) < 55) {
-        this.velocity = 1100;
+        this.velocity = this.track.hint ? 920 : 1100;
         this.jumps = 1;
         this.consumed.add(item.id);
         this.events.push('jump');
@@ -884,7 +913,29 @@ export class Simulation {
     }
   }
   hud(): Hud {
+    const lead = this.approach(this.track.hint ? 0.49 : 0.62);
+    let nearest = Infinity;
+    let cue: Hud['cue'];
+    if (lead && !this.inBossFight && (this.shield <= 0 || this.track.hint)) {
+      for (const item of this.track.items) {
+        const gap = item.x - this.distance - (item.width ?? 16) / 2 - PLAYER_HALF_WIDTH;
+        if (gap <= 0 || gap > lead || gap >= nearest || this.destroyed.has(item.id) || this.consumed.has(item.id)) continue;
+        if (item.kind === 'branch' || item.kind === 'drone') {
+          if(this.track.hint && gap>this.approach(0.35))continue;
+          cue = 'slide';
+        }
+        else if (item.kind === 'rock' || item.kind === 'log' || item.kind === 'golem') cue = item.doubleJump?'double':'jump';
+        else continue;
+        nearest = gap;
+      }
+    }
+    if (this.inBossFight && this.track.hint) {
+      const shot = this.projectiles.find(p => p.sender==='boss' && (this.distance-p.x)*p.vx>0 && Math.abs(this.distance-p.x)<Math.abs(p.vx)*(p.y>40?0.4:0.5));
+      if (shot) cue = shot.y>40?'slide':'jump';
+    }
     return {
+      crystals:this.crystals,lightPulse:this.lightPulse,
+      cue,
       distance: Math.floor(this.furthestDistance / 10),
       coins: this.coins,
       time: Math.ceil(this.time),
@@ -896,7 +947,7 @@ export class Simulation {
       maxEnergy: this.maxEnergy,
       height: Math.round(this.height),
       velocity: Math.round(this.velocity),
-      speed: this.phase === 'PLAYING' ? Math.round(SPEED * (this.boost > 0 ? 1.3 : 1) * (this.inBossFight ? this.moveAxis : 1)) : 0,
+      speed: Math.round(this.speed * (this.inBossFight ? this.moveAxis : 1)),
       hurt: this.hurt,
       shake: this.shake,
       cameraView: this.cameraView,
@@ -935,8 +986,9 @@ export class Simulation {
       trackName: this.track.name,
       distance: Math.floor(this.furthestDistance / 10),
       coins: this.coins,
+      crystals:this.crystals,
       perfects: this.perfects,
-      score: Math.floor(this.furthestDistance / 10) + this.coins * 25 + this.perfects * 50 + (this.bossEntity?.defeated ? 1000 : 0),
+      score: Math.floor(this.furthestDistance / 10) + this.crystals * 200 + this.coins * 25 + this.perfects * 50 + (this.bossEntity?.defeated ? 1000 : 0),
       won: this.distance >= this.track.length && this.lives > 0 && this.time > 0 && bossWon,
       bossDefeated: this.bossEntity?.defeated,
       collectedPowers: Array.from(this.collectedPowers),

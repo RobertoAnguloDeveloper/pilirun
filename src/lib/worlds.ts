@@ -237,7 +237,8 @@ function makeTrack(
 }
 import { OFFICIAL_LEVELS, generateProceduralLevel } from './procedural';
 
-export const TRACKS: Track[] = OFFICIAL_LEVELS.map((level) => generateProceduralLevel(level));
+import { adventure } from './adventures';
+export const TRACKS: Track[] = OFFICIAL_LEVELS.map((level,i) => adventure(generateProceduralLevel(level),i));
 
 export function validateTrack(track: Track): string | null {
   if (!track.name.trim() || track.name.length > 40)

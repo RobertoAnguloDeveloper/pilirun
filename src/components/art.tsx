@@ -8,6 +8,7 @@ import {
   PLAYER_SLIDE_HEIGHT,
 } from '@/lib/sprite-geometry';
 import { useEffect, useRef } from 'react';
+import { vistas } from '../lib/adventures';
 import { drawFox, drawLandscape } from '@/game/renderer';
 import type { Character, WorldId } from '@/lib/types';
 
@@ -23,6 +24,7 @@ export function Landscape({
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current!;
+    const vista = new Image();
     const draw = () => {
       const rect = canvas.getBoundingClientRect(),
         ratio = Math.min(devicePixelRatio, 2);
@@ -31,12 +33,18 @@ export function Landscape({
       const ctx = canvas.getContext('2d')!;
       ctx.scale(ratio, ratio);
       drawLandscape(ctx, rect.width, rect.height, world, 0);
+      if (vista.naturalWidth) {
+        const scale = Math.max(rect.width / vista.naturalWidth,rect.height / vista.naturalHeight);
+        const w = vista.naturalWidth * scale, h = vista.naturalHeight * scale;
+        ctx.drawImage(vista,(rect.width-w)*0.68,rect.height-h,w,h);
+      }
       if (fox) drawFox(ctx, rect.width * 0.72, rect.height * 0.79 - 35, 72, '#ec9565');
     };
+    vista.onload = draw; vista.src = vistas[world];
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     draw();
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); vista.onload = null; };
   }, [world, fox]);
   return <canvas ref={ref} aria-hidden="true" className={`landscape ${className}`} />;
 }

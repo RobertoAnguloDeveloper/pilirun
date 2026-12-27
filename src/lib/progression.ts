@@ -1,7 +1,8 @@
+import {slot} from './profiles';
 import type { LevelProgress, LevelScoreRecord, RunResult, Track } from './types';
 import type { PowerId } from './combat';
 
-export const PROGRESSION_CACHE_KEY = 'pilirun_level_progress_v1';
+export const PROGRESSION_CACHE_KEY = 'pilirun_level_progress_v1'+slot;
 
 export const DEFAULT_POWER_CHARGES: Record<PowerId, number> = {
   flame_burst: 10,
@@ -95,6 +96,7 @@ export function loadCachedLevelProgress(): LevelProgress {
           const rec = val as Partial<LevelScoreRecord>;
           levelScores[key] = {
             completed: Boolean(rec.completed),
+            crystals: Math.min(3,Math.max(0,Math.floor(Number(rec.crystals)||0))),
             stars: Math.max(0, Math.min(3, Number(rec.stars) || 0)),
             highScore: Math.max(0, Number(rec.highScore) || 0),
             bestDistance: Math.max(0, Number(rec.bestDistance) || 0),
@@ -126,6 +128,8 @@ export function loadCachedLevelProgress(): LevelProgress {
     }
 
     return {
+      revisionTime: Number(parsed.revisionTime)||0,
+      creditedRuns: Array.isArray(parsed.creditedRuns)?parsed.creditedRuns:[],
       currentLevelIndex,
       completedLevelIds,
       levelScores,
@@ -172,6 +176,7 @@ export function mergeLevelProgress(
     } else {
       levelScores[trackId] = {
         completed: localRecord.completed || remoteRecord.completed,
+        crystals: Math.max(localRecord.crystals??0, remoteRecord.crystals??0),
         stars: Math.max(localRecord.stars, remoteRecord.stars),
         highScore: Math.max(localRecord.highScore, remoteRecord.highScore),
         bestDistance: Math.max(localRecord.bestDistance, remoteRecord.bestDistance),
@@ -190,7 +195,8 @@ export function mergeLevelProgress(
   if (!unlockedPowers.includes('flame_burst')) unlockedPowers.unshift('flame_burst');
 
   const totalStars = Object.values(levelScores).reduce((acc, cur) => acc + (cur.stars || 0), 0);
-  const coins = Math.max(local.coins ?? 0, remote.coins ?? 0);
+  const recent = (local.revisionTime??0) >= (remote.revisionTime??0) ? local : remote;
+  const coins = recent.coins ?? 0;
 
   const powerCharges: Record<string, number> = {
     ...DEFAULT_POWER_CHARGES,
@@ -210,7 +216,9 @@ export function mergeLevelProgress(
     unlockedPowers,
     totalStars,
     coins,
-    powerCharges,
+    revisionTime: recent.revisionTime,
+    creditedRuns: Array.from(new Set([...(local.creditedRuns??[]),...(remote.creditedRuns??[])])),
+    powerCharges: recent.powerCharges ?? powerCharges,
   };
 }
 
@@ -223,11 +231,13 @@ export function applyRunProgression(
   campaignSequence: string[],
   currentCumulativePowers: PowerId[] = [],
 ): LevelProgress {
+  if (!campaignSequence.includes(run.trackId) || current.creditedRuns?.includes(run.id)) return current;
   const starsEarned = calculateRunStars(run);
   const prevRecord = current.levelScores[run.trackId];
 
   const updatedRecord: LevelScoreRecord = {
     completed: Boolean(prevRecord?.completed || run.won),
+    crystals: Math.max(prevRecord?.crystals??0,run.won ? Math.min(3,run.crystals??0) : 0),
     stars: Math.max(prevRecord?.stars || 0, starsEarned),
     highScore: Math.max(prevRecord?.highScore || 0, run.score),
     bestDistance: Math.max(prevRecord?.bestDistance || 0, run.distance),
@@ -245,14 +255,8 @@ export function applyRunProgression(
     completedSet.add(run.trackId);
   }
 
-  let nextIndex = current.currentLevelIndex;
-  const seqIdx = campaignSequence.indexOf(run.trackId);
-  if (run.won && seqIdx !== -1) {
-    nextIndex = Math.max(current.currentLevelIndex, seqIdx + 1);
-    if (nextIndex >= campaignSequence.length) {
-      nextIndex = campaignSequence.length - 1;
-    }
-  }
+  const missing=campaignSequence.findIndex(id=>!completedSet.has(id));
+  const nextIndex=missing<0?Math.max(0,campaignSequence.length-1):missing;
 
   // Level up character on wins up to cap of 20
   let newCharLevel = current.characterLevel;
@@ -270,6 +274,8 @@ export function applyRunProgression(
   const updatedCoins = (current.coins ?? 0) + Math.max(0, run.coins || 0);
 
   const updated: LevelProgress = {
+    revisionTime: Date.now(),
+    creditedRuns: [...(current.creditedRuns ?? []), run.id],
     currentLevelIndex: nextIndex,
     completedLevelIds: Array.from(completedSet),
     levelScores: newScores,
@@ -280,7 +286,6 @@ export function applyRunProgression(
     powerCharges: current.powerCharges ? { ...current.powerCharges } : { ...DEFAULT_POWER_CHARGES },
   };
 
-  saveCachedLevelProgress(updated);
   return updated;
 }
 
@@ -299,10 +304,10 @@ export function buyPowerCharges(
 
   const updated: LevelProgress = {
     ...progress,
+    revisionTime:Date.now(),
     coins: currentCoins - cost,
     powerCharges: currentCharges,
   };
-  saveCachedLevelProgress(updated);
   return { success: true, progress: updated };
 }
 
@@ -323,11 +328,11 @@ export function unlockPowerWithCoins(
 
   const updated: LevelProgress = {
     ...progress,
+    revisionTime:Date.now(),
     coins: currentCoins - cost,
     unlockedPowers: [...progress.unlockedPowers, powerId],
     powerCharges: currentCharges,
   };
-  saveCachedLevelProgress(updated);
   return { success: true, progress: updated };
 }
 
@@ -336,6 +341,5 @@ export function addCoinsToProgress(progress: LevelProgress, amount: number): Lev
     ...progress,
     coins: Math.max(0, (progress.coins ?? 0) + amount),
   };
-  saveCachedLevelProgress(updated);
   return updated;
 }

@@ -94,3 +94,32 @@ describe('boss arena and obstacle combat', () => {
     const game = new Simulation(track); expect(game.characterScale).toBe(1);
   });
 });
+
+describe('mobile timing', () => {
+  it('buffers one early press after the second jump without granting a third in air', () => {
+    const game = new Simulation(track);
+    game.start(); game.jump(); game.jump();
+    game.height = 8; game.velocity = -400;
+    game.jump(); game.jump();
+    expect(game.jumps).toBe(2);
+    for (let i=0;i<5;i++) game.update(STEP);
+    expect(game.jumps).toBe(1);
+    expect(game.velocity).toBeGreaterThan(0);
+  });
+  it('expires early presses well before landing', () => {
+    const game = new Simulation(track);
+    game.start(); game.jump(); game.jump();
+    game.height = 180; game.velocity = -20; game.jump();
+    for (let i=0;i<100;i++) game.update(STEP);
+    expect(game.jumps).toBe(0);
+  });
+  it('warns for the closest live hazard, independent of array order', () => {
+    const game = new Simulation({...track, items:[{id:'a',kind:'branch',x:180},{id:'b',kind:'rock',x:130}]});
+    game.start();
+    expect(game.hud().cue).toBe('jump');
+    game.destroyed.add('b');
+    expect(game.hud().cue).toBe('slide');
+    game.shield=3;
+    expect(game.hud().cue).toBeUndefined();
+  });
+});

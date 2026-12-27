@@ -1,5 +1,7 @@
+import {slot,profile} from './profiles';
 import type { Backend, SavedData, StorageRequest } from './types';
-class LocalStore {
+export class LocalStore {
+  constructor(private scope=slot,private staging=false){}
   private worker?: Worker;
   private nextId = 0;
   private pending = new Map<
@@ -11,7 +13,7 @@ class LocalStore {
   private connect(): Promise<void> {
     return (this.ready ??= new Promise<void>((resolve, reject) => {
       const start = () => {
-        this.worker = new Worker('/workers/storage.worker.js', { type: 'module' });
+        this.worker = new Worker('/workers/storage.worker.js', { type: 'module',name:this.scope });
         this.worker.onmessage = (
           event: MessageEvent<{ requestId: number; result?: unknown; error?: string }>,
         ) => {
@@ -29,9 +31,9 @@ class LocalStore {
         };
         resolve();
       };
-      if (navigator.locks) {
+      if (navigator.locks && !this.staging) {
         void navigator.locks
-          .request('pilirun-database-owner', { ifAvailable: true }, async (lock) => {
+          .request('pilirun-database-owner'+this.scope, { ifAvailable: true }, async (lock) => {
             if (!lock) {
               reject(
                 new Error(
@@ -49,14 +51,22 @@ class LocalStore {
     }));
   }
   async request<T>(request: StorageRequest): Promise<T> {
-    await this.connect();
+    try{await this.connect()}catch(error){this.ready=undefined;throw error}
     if (this.failure) throw this.failure;
     return new Promise<T>((resolve, reject) => {
       const requestId = ++this.nextId;
-      this.pending.set(requestId, { resolve: (result) => resolve(result as T), reject });
+      this.pending.set(requestId, { resolve: (result) => {
+        if(!this.staging&&!['init','music-get','storage-details','scenario-assets-get'].includes(request.action)){
+          try{localStorage.setItem('pili.pending.'+profile,crypto.randomUUID())}
+          catch{reject(new Error('No se pudo marcar la copia pendiente. Comprueba el espacio disponible.'));return}
+          window.dispatchEvent(new Event('pili-change'));
+        }
+        resolve(result as T);
+      }, reject });
       this.worker!.postMessage({ ...request, requestId });
     });
   }
+  dispose(){this.worker?.terminate()}
   init() {
     return this.request<{ backend: Backend; data: SavedData }>({ action: 'init' });
   }

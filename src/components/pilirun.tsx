@@ -1,4 +1,9 @@
 'use client';
+import {OfflineStatus} from './offline-status';
+import {Family,useFamilySync} from './family';
+import {hasAccess,entitlement} from '../lib/profiles';
+import {Story} from './story';
+import {castFor} from '../lib/story';
 import { mergeTracks } from '@/lib/music';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -128,7 +133,9 @@ export default function PiliRun() {
   useEffect(() => {
     setHydrated(true);
   }, []);
-  const [levelProgress, setLevelProgress] = useState<LevelProgress>(DEFAULT_LEVEL_PROGRESS);
+  const progressNow = useRef<LevelProgress>(DEFAULT_LEVEL_PROGRESS);
+  const [levelProgress, setProgressState] = useState<LevelProgress>(DEFAULT_LEVEL_PROGRESS);
+  const setLevelProgress=(value:LevelProgress)=>{progressNow.current=value;setProgressState(value)};
   const [page, setPage] = useState<Page>('home'),
     [data, setData] = useState<SavedData>(() => ({
       characters: [],
@@ -215,6 +222,12 @@ export default function PiliRun() {
         setBackend(backend);
         const cached = loadCachedLevelProgress();
         const merged = mergeLevelProgress(cached, data.levelProgress);
+        const official=new Set(TRACKS.map(t=>t.id));
+        merged.completedLevelIds=merged.completedLevelIds.filter(id=>official.has(id));
+        merged.levelScores=Object.fromEntries(Object.entries(merged.levelScores).filter(([id])=>official.has(id)));
+        merged.totalStars=Object.values(merged.levelScores).reduce((sum,s)=>sum+s.stars,0);
+        const next=TRACKS.findIndex(t=>!merged.completedLevelIds.includes(t.id));
+        merged.currentLevelIndex=next<0?TRACKS.length-1:next;
         saveCachedLevelProgress(merged);
         setLevelProgress(merged);
         if (merged.unlockedPowers.length > 0) {
@@ -232,9 +245,6 @@ export default function PiliRun() {
         void loadStorageDetails();
       })
       .catch((e) => setError(e.message));
-    if ('serviceWorker' in navigator) {
-      void navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }
   }, []);
   const homeBlobRef = useRef<Blob | null>(null);
 
@@ -360,7 +370,7 @@ export default function PiliRun() {
     const handleAppInstalled = () => {
       setIsStandalone(true);
       setDeferredPrompt(null);
-      setToast('¡PiliRun instalado con éxito! Ya puedes jugar a pantalla completa y sin conexión.');
+      setToast('¡PiliRun instalado con éxito! Comprueba la descarga antes de desconectarte.');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -414,6 +424,7 @@ export default function PiliRun() {
       [data.characters],
     ),
     tracks = mergeTracks(TRACKS, data.tracks, data.scenarios.map(scenarioToTrack));
+  const officialIds=TRACKS.map(t=>t.id);
   const character = characters.find((c) => c.id === data.preferences.characterId) ?? CHARACTERS[0],
     selectedTrack = tracks.find((t) => t.id === data.preferences.trackId) ?? tracks[0] ?? TRACKS[0];
   const navigate = (next: Page) => {
@@ -472,10 +483,11 @@ export default function PiliRun() {
     scenarioOverride?: Scenario,
     assetOverride?: ScenarioAsset[],
     returnPage: Page = 'home',
-    sequence = tracks.map((item) => item.id),
+    sequence = officialIds,
     autoStart = false,
   ) => {
     if (!ready) return;
+    if(officialIds.includes(track.id)&&!hasAccess(entitlement,'campaign',officialIds.indexOf(track.id)))return;
     const ticket = ++startTicket.current;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -494,23 +506,23 @@ export default function PiliRun() {
             .catch(() => [])
         : []);
     if (ticket !== startTicket.current) return;
-    setPlaying({ sessionId: crypto.randomUUID(), sequence, sequenceIndex: Math.max(0, sequence.indexOf(track.id)), autoStart, campaign: returnPage !== 'editor', track, scenario, assets, returnPage });
+    setPlaying({ sessionId: crypto.randomUUID(), sequence, sequenceIndex: Math.max(0, sequence.indexOf(track.id)), autoStart, campaign: returnPage === 'home' && officialIds.includes(track.id), track, scenario, assets, returnPage });
     setPage('home');
     window.scrollTo({ top: 0 });
   };
+  const shortcutHandled=useRef(false);
+  useEffect(()=>{
+    if(!ready||shortcutHandled.current)return;
+    shortcutHandled.current=true;
+    const action=new URLSearchParams(location.search).get('action');
+    if(action==='characters')navigate('characters');
+    if(action==='play')void start(tracks[levelProgress.currentLevelIndex]??tracks[0]);
+    if(action==='characters'||action==='play')history.replaceState(null,'','/');
+  },[ready]);
   const saveCharacter = async (c: Character) => {
     await localStore.request({ action: 'save', collection: 'characters', id: c.id, value: c });
-    setData((d) => {
-      const isSelected = d.preferences.characterId === c.id;
-      const updatedPrefs = isSelected && c.scale !== undefined
-        ? { ...d.preferences, characterScale: c.scale }
-        : d.preferences;
-      return {
-        ...d,
-        characters: [...d.characters.filter((item) => item.id !== c.id), c],
-        preferences: updatedPrefs,
-      };
-    });
+    if(c.scale!==undefined)preferences({...currentPrefs.current,scales:{...currentPrefs.current.scales,[c.id]:c.scale}});
+    setData((d)=>({...d,characters:[...d.characters.filter(item=>item.id!==c.id),c]}));
   };
   const saveTrack = async (t: Track) => {
     await localStore.request({ action: 'save', collection: 'tracks', id: t.id, value: t });
@@ -546,36 +558,35 @@ export default function PiliRun() {
   const remove = async (collection: 'characters' | 'tracks' | 'music', id: string) => {
     await localStore.request({ action: 'delete', collection, id });
     setData((d) => ({ ...d, [collection]: d[collection].filter((item) => item.id !== id) }));
-    if (collection === 'characters' && data.preferences.characterId === id)
-      preferences({ ...data.preferences, characterId: 'pili' });
+    if(collection==='characters') preferences({...data.preferences,characterId:data.preferences.characterId===id?'pili':data.preferences.characterId,cast:Object.fromEntries(Object.entries(data.preferences.cast??{}).filter(([,actor])=>actor!==id))});
     if (collection === 'tracks' && data.preferences.trackId === id)
       preferences({ ...data.preferences, trackId: 'forest-path' });
     setToast('Creación eliminada.');
   };
   const gameCharacter = useMemo(() => ({
     ...character,
-    scale: data.preferences.characterScale ?? character.scale ?? 1,
+    scale: data.preferences.scales?.[character.id] ?? character.scale ?? 1,
     stats: calculateCharacterStats(data.characterLevel ?? 1),
-  }), [character, data.preferences.characterScale, data.characterLevel]);
+  }), [character, data.preferences.scales, data.characterLevel]);
 
   const saveRun = async (run: RunResult) => {
-    await localStore.request({ action: 'save', collection: 'runs', id: run.id, value: run });
-    const campaignTrackIds = tracks.map((t) => t.id);
+    if(playing?.returnPage==='editor'&&playing.scenario&&run.won){
+      const {scenarioSignature}=await import('../lib/scenario');
+      const signature=await scenarioSignature(playing.scenario);
+      preferences({...currentPrefs.current,verified:{...currentPrefs.current.verified,[playing.scenario.id]:signature}});
+    }
+    if (!playing?.campaign || progressNow.current.creditedRuns?.includes(run.id)) return;
+
+    const campaignTrackIds = officialIds;
     const updatedProgress = applyRunProgression(
-      levelProgress,
+      progressNow.current,
       run,
       campaignTrackIds,
       cumulativePowers,
     );
+    await localStore.request({action:'complete-run',run,progress:updatedProgress});
     saveCachedLevelProgress(updatedProgress);
     setLevelProgress(updatedProgress);
-
-    void localStore.request({
-      action: 'save',
-      collection: 'preferences',
-      id: 'level_progress',
-      value: updatedProgress,
-    });
 
     if (run.won) {
       setToast(
@@ -611,6 +622,9 @@ export default function PiliRun() {
   const factoryReset = async () => {
     try {
       const refreshed = await localStore.request<SavedData>({ action: 'factory-reset' });
+      setLevelProgress(DEFAULT_LEVEL_PROGRESS);
+      saveCachedLevelProgress(DEFAULT_LEVEL_PROGRESS);
+      setCumulativePowers(['flame_burst']);
       setData(refreshed);
       currentPrefs.current = refreshed.preferences;
       audioEngine.configure(refreshed.preferences);
@@ -622,6 +636,7 @@ export default function PiliRun() {
       setToast(msg);
     }
   };
+  const family=useFamilySync(ready&&!playing&&(page==='home'||page==='settings'));
   const totalCoins = data.runs.reduce((n, r) => n + r.coins, 0),
     totalDistance = data.runs.reduce((n, r) => n + r.distance, 0),
     best = Math.max(0, ...data.runs.map((r) => r.score));
@@ -630,7 +645,7 @@ export default function PiliRun() {
       className={`game-studio-root ${playing ? 'is-playing' : ''} ${page === 'editor' && !playing ? 'is-scenario-editor' : ''} ${data.preferences.reducedMotion ? 'reduced-motion' : ''} ${isFullscreen ? 'studio-fullscreen' : ''}`}
     >
       {/* 1. Live Ambient 3D Running Canvas Background (always active on main menu) */}
-      {!playing && page !== 'editor' && (
+      {!playing && page !== 'editor' && page !== 'home' && (
         <BackgroundRunner
           track={selectedTrack}
           character={character}
@@ -769,6 +784,13 @@ export default function PiliRun() {
           </div>
         )}
 
+        {ready && (page==='editor'||playing?.returnPage==='editor') && <div hidden={!!playing} style={playing?{display:'none'}:{display:'contents'}}>
+          <ScenarioEditor scenarios={data.scenarios} recoveredDraft={data.draftScenario}
+            onSave={saveScenario} onDelete={deleteScenario}
+            onPlay={(scenario, assets) => void start(scenarioToTrack(scenario), scenario, assets, 'editor')}
+            onDraft={saveScenarioDraft} onDiscardDraft={discardScenarioDraft} onClose={()=>navigate('home')}
+            verified={data.preferences.verified??{}}
+          /></div>}
         {playing ? (
           <GameView
             key={playing.sessionId}
@@ -781,6 +803,7 @@ export default function PiliRun() {
             scenario={playing.scenario}
             scenarioAssets={playing.assets}
             character={gameCharacter}
+            actors={castFor(characters,data.preferences)}
             reduced={data.preferences.reducedMotion}
             initialCameraView={data.preferences.cameraView || 'side'}
             initialPowerId={(data.preferences.selectedPowerId as any) || 'flame_burst'}
@@ -792,12 +815,15 @@ export default function PiliRun() {
               startTicket.current++;
               const returnPage = playing.returnPage;
               setPlaying(null);
-              saveCachedLevelProgress(levelProgress);
+              saveCachedLevelProgress(progressNow.current);
               setPage(returnPage);
             }}
             onResult={saveRun}
             progress={levelProgress}
-            onProgressChange={(next) => {
+            onProgressChange={(value) => {
+              if(!playing.campaign)return;
+              const next={...value,revisionTime:Date.now()};
+              void localStore.request({action:'save',collection:'preferences',id:'level_progress',value:next}).catch(()=>setToast('No se pudo guardar el progreso'));
               saveCachedLevelProgress(next);
               setLevelProgress(next);
             }}
@@ -806,9 +832,9 @@ export default function PiliRun() {
               preferences({ ...data.preferences, selectedPowerId: chosenPower });
 
               const updated = {
-                ...levelProgress,
+                ...progressNow.current,
                 unlockedPowers: Array.from(
-                  new Set([...levelProgress.unlockedPowers, ...updatedCumulative, chosenPower]),
+                  new Set([...progressNow.current.unlockedPowers, ...updatedCumulative, chosenPower]),
                 ),
               };
               saveCachedLevelProgress(updated);
@@ -820,15 +846,8 @@ export default function PiliRun() {
                 value: updated,
               });
 
-              // Look up the next level. If we're at the end of the campaign
-              // (volcano-3 on the default 18-track sequence), loop back to
-              // level 1 so the player has a clear "continue" path instead of
-              // getting stuck on the game-over screen with no forward option.
-              let nextIndex = playing.sequenceIndex + 1;
-              if (nextIndex >= playing.sequence.length) {
-                nextIndex = 0;
-                setToast('¡Campaña completada! Comenzando una nueva ronda desde el primer mundo.');
-              }
+              const nextIndex = playing.sequenceIndex+1;
+              if(nextIndex>=playing.sequence.length){navigate('home');return;}
               const nextId = playing.sequence[nextIndex];
               const nextTrack = tracks.find((track) => track.id === nextId);
               if (!nextTrack) { setToast('La siguiente pista ya no está disponible.'); return; }
@@ -836,114 +855,37 @@ export default function PiliRun() {
               setToast(`¡Avanzando a ${nextTrack.name}! Poder activo: ${chosenPower}`);
             }}
           />
-        ) : page === 'editor' && ready ? (
-          <ScenarioEditor
-            scenarios={data.scenarios}
-            recoveredDraft={data.draftScenario}
-            onSave={saveScenario}
-            onDelete={deleteScenario}
-            onPlay={(scenario, assets) =>
-              void start(scenarioToTrack(scenario), scenario, assets, 'editor')
-            }
-            onDraft={saveScenarioDraft}
-            onDiscardDraft={discardScenarioDraft}
-            onClose={() => navigate('home')}
-          />
-        ) : (
+        ) : page === 'editor' && ready ? null : (
           <>
             {page === 'home' && (
-              <div className="arcade-hero-centerpiece">
+              <div className="arcade-hero-centerpiece sunrise">
                 <div className="arcade-title-box">
                   <div className="arcade-eyebrow">
-                    <Sparkles size={14} /> MODO ARCADE 3D · PILIRUN
+                    <Sparkles size={14} /> LOS GUARDIANES DE LOS SEIS MUNDOS
                   </div>
                   <h1 className="arcade-game-title">
                     PILI<span>RUN</span>
                   </h1>
                 </div>
 
-                <div className="arcade-status-container">
-                  <div className="arcade-status-card">
-                    <button
-                      className="status-preview-item"
-                      onClick={() => navigate('worlds')}
-                      title="Cambiar mundo"
-                    >
-                      <span className="status-label">Mundo Activo</span>
-                      <strong className="status-val">
-                        <Map size={14} /> {selectedTrack.name}
-                      </strong>
-                      <span className="status-sub">
-                        {WORLDS[selectedTrack.world]?.difficulty || 'Normal'}
-                      </span>
-                    </button>
-
-                    <div className="status-divider" />
-
-                    <button
-                      className="status-preview-item"
-                      onClick={() => navigate('characters')}
-                      title="Cambiar corredor"
-                    >
-                      <span className="status-label">Corredor</span>
-                      <strong className="status-val">
-                        <Palette size={14} /> {character.name}
-                      </strong>
-                      <span className="status-sub">Nivel {character.stats?.level ?? 1}</span>
-                    </button>
-
-                    <div className="status-divider" />
-
-                    <button
-                      className="status-preview-item"
-                      onClick={() => setPowerStoreOpen(true)}
-                      title="Bazar de Poderes: Intercambia monedas por recargas de superpoderes"
-                    >
-                      <span className="status-label">Bazar</span>
-                      <strong className="status-val text-amber-300">
-                        <ShoppingBag size={14} /> Poderes
-                      </strong>
-                      <span className="status-sub">Tienda de Magias</span>
-                    </button>
-
-                    <div className="status-divider" />
-
-                    <button
-                      className="status-preview-item quick-customize-trigger"
-                      onClick={() => setQuickCustomizeOpen(true)}
-                      title="Edición rápida de personaje y entorno en 1 clic"
-                    >
-                      <span className="status-label">Ajuste Rápido</span>
-                      <strong className="status-val text-amber-400">
-                        <SlidersHorizontal size={14} /> 1 Clic
-                      </strong>
-                      <span className="status-sub">Personaje y Cielo</span>
-                    </button>
-                  </div>
-
-                  {!isStandalone && (
-                    <button
-                      className="pwa-home-banner-chip"
-                      onClick={() => void installApp()}
-                      title="Instalar PWA para pantalla completa y experiencia tableta"
-                    >
-                      <TabletSmartphone size={15} />
-                      <span>Instalar como App en esta Tableta</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Campaign Progress Strip */}
+                <button className="hero-runner" onClick={() => setQuickCustomizeOpen(true)} aria-label={`Personalizar a ${character.name} y el cielo`}>
+                  <img src="/assets/luma.svg" alt="" />
+                  <Avatar character={character} size={260} centered hideShadow />
+                  <span><SlidersHorizontal size={16}/> {character.name}</span>
+                </button>
+                <button className="next-route" onClick={()=>navigate('worlds')}><Map size={18}/>{selectedTrack.name}</button>
+                {ready && <Story chars={characters} p={data.preferences} save={preferences} progress={levelProgress} play={i=>void start(tracks[i])} create={()=>navigate('characters')}/>}
+                <OfflineStatus/>{family.on&&<small role="status">{family.message}</small>}
                 <div className="arcade-campaign-strip">
                   <span className="campaign-strip-badge" title="Progreso total en los niveles oficiales de la campaña">
                     <Trophy size={14} className="text-amber-400" />
                     <span>
-                      CAMPAÑA: {hydrated ? levelProgress.completedLevelIds.length : 0} / {tracks.length} COMPLETADOS
+                      {hydrated ? officialIds.filter(id=>levelProgress.completedLevelIds.includes(id)).length : 0} / {officialIds.length} pistas
                     </span>
                   </span>
                   <span className="campaign-stars-badge" title="Estrellas totales acumuladas">
                     <Sparkles size={14} className="text-amber-300" />
-                    <span>{hydrated ? levelProgress.totalStars : 0} ESTRELLAS ⭐</span>
+                    <span>{hydrated ? levelProgress.totalStars : 0} estrellas</span>
                   </span>
                   <span className="campaign-level-badge" title="Nivel de personaje persistente">
                     <span>HÉROE NV. {hydrated ? levelProgress.characterLevel : 1}</span>
@@ -957,26 +899,25 @@ export default function PiliRun() {
                         className="arcade-continue-btn"
                         disabled={!ready}
                         onClick={() => {
-                          const targetTrack = tracks[levelProgress.currentLevelIndex] || tracks[0];
+                          const targetTrack = tracks[Math.min(officialIds.length-1,levelProgress.currentLevelIndex)] || tracks[0];
                           void start(
                             targetTrack,
                             undefined,
                             undefined,
                             'home',
-                            tracks.map((t) => t.id),
+                            officialIds,
                             true,
                           );
                         }}
-                        title={`Continuar aventura en ${tracks[levelProgress.currentLevelIndex]?.name || 'Nivel Siguiente'}`}
+                        title={`Continuar aventura en ${tracks[Math.min(officialIds.length-1,levelProgress.currentLevelIndex)]?.name || 'Nivel Siguiente'}`}
                       >
                         <Trophy size={20} className="text-amber-300" />
-                        <span>CONTINUAR CAMPAÑA (NV. {levelProgress.currentLevelIndex + 1})</span>
+                        <span>CONTINUAR · NIVEL {levelProgress.currentLevelIndex + 1}</span>
                       </button>
                     )}
 
                     <button
                       className="arcade-big-play-btn"
-                      tabIndex={-1}
                       disabled={!ready}
                       onPointerDown={(e) => e.currentTarget.blur()}
                       onClick={(e) => {
@@ -1438,7 +1379,7 @@ export default function PiliRun() {
                           </div>
                           <SlidersHorizontal />
                         </div>
-                        <div className="settings-grid">
+                        <Family state={family}/><div className="settings-grid">
                           <div className="panel">
                             <h2>Sonido y movimiento</h2>
                             <label className="toggle-row">
@@ -1538,17 +1479,17 @@ export default function PiliRun() {
                               />
                             </label>
                             <label>
-                              Tamaño / Escala del Personaje · {Math.round((data.preferences.characterScale ?? character.scale ?? 1.0) * 100)}%
+                              Tamaño / Escala del Personaje · {Math.round((data.preferences.scales?.[character.id] ?? character.scale ?? 1.0) * 100)}%
                               <input
                                 type="range"
                                 min="0.5"
                                 max="2.0"
                                 step="0.05"
-                                value={data.preferences.characterScale ?? character.scale ?? 1.0}
+                                value={data.preferences.scales?.[character.id] ?? character.scale ?? 1.0}
                                 onChange={(e) =>
                                   preferences({
                                     ...data.preferences,
-                                    characterScale: Number(e.target.value),
+                                    scales: {...data.preferences.scales,[character.id]:Number(e.target.value)},
                                   })
                                 }
                               />
@@ -2120,7 +2061,7 @@ export default function PiliRun() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <TabletSmartphone size={24} style={{ color: 'var(--lime)' }} />
                 <h3 id="pwa-guide-heading" style={{ margin: 0, fontSize: '1.25rem', color: '#fff' }}>
-                  Instalar PiliRun en tu Tableta
+                  Instalar PiliRun
                 </h3>
               </div>
               <button
@@ -2134,14 +2075,14 @@ export default function PiliRun() {
             </div>
 
             <p style={{ fontSize: '13.5px', color: '#cfe2d6', lineHeight: 1.55, marginBottom: '18px' }}>
-              Instala el juego para disfrutarlo <strong>a pantalla completa</strong>, sin las barras de navegación de Chrome y con <strong>soporte 100% sin conexión</strong> en tu tableta.
+              Instala el juego para disfrutarlo <strong>a pantalla completa</strong>, sin las barras de navegación de Chrome y con <strong>juego sin conexión al completar la descarga</strong> en tu tableta.
             </p>
 
             <div className="pwa-guide-steps" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div className="pwa-guide-step-card">
                 <span className="pwa-guide-step-num">1</span>
                 <div>
-                  <strong>En Google Chrome para Android / Tablet:</strong>
+                  <strong>iPhone o iPad</strong><p>En Safari toca Compartir, Añadir a pantalla de inicio y Abrir como app web. Pulsa Añadir.</p><strong>Android</strong>
                   <p>Toca el menú de los <strong>tres puntos (⋮)</strong> en la esquina superior derecha del navegador.</p>
                 </div>
               </div>
@@ -2161,7 +2102,7 @@ export default function PiliRun() {
                 <div>
                   <strong>Opción B — Botón verde en pantalla:</strong>
                   <p>
-                    Toca el botón <strong>«Instalar como App en esta Tableta»</strong> que aparece debajo del título en la pantalla principal para que Chrome active el instalador directamente.
+                    Toca el botón <strong>«Instalar PiliRun»</strong> que aparece debajo del título en la pantalla principal para que Chrome active el instalador directamente.
                   </p>
                 </div>
               </div>
@@ -2205,7 +2146,8 @@ export default function PiliRun() {
       {powerStoreOpen && (
         <PowerStoreModal
           progress={levelProgress}
-          onUpdateProgress={(updated) => {
+          onUpdateProgress={(value) => {
+            const updated={...value,revisionTime:Date.now()};
             saveCachedLevelProgress(updated);
             setLevelProgress(updated);
             if (updated.unlockedPowers && updated.unlockedPowers.length > 0) {

@@ -362,7 +362,7 @@ export function validateLevelPlayability(track: Track): { valid: boolean; reason
 
 export const WORLD_BOSS_NAMES: Record<WorldId, [string, string, string]> = {
   forest: ['Brote Centinela', 'Guardián Floreciente', 'Silvanus, Titán Arbóreo'],
-  sunset: ['Centinela Solar', 'Esfinge de las Dunas', 'Solarius, Fénix del Ocaso'],
+  sunset: ['Centinela Solar', 'Esfinge de las Dunas', 'Solarius, Esfinge del Ocaso'],
   night: ['Espectro Lunar', 'Guardián Astral', 'Nocturna, Dragón del Vacío'],
   neon: ['Cyber-Dron Alfa', 'Vanguardia Neón', 'Overdrive-X, Titán Cyber'],
   alpine: ['Centinela Helado', 'Wyrm de Escarcha', 'Glacior, Behemoth Polar'],

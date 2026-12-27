@@ -369,6 +369,7 @@ export function AnimationEditor({
 
           <input
             ref={fileInputRef}
+            aria-label="Añadir fotograma"
             type="file"
             accept="image/png,image/webp,image/jpeg,image/svg+xml"
             style={{ display: 'none' }}
@@ -488,7 +489,7 @@ export function AnimationEditor({
               <span>Usar otra foto existente del personaje:</span>
             </label>
             <select
-              className="kid-reuse-select"
+              aria-label="Usar otra foto del personaje" className="kid-reuse-select"
               value=""
               onChange={(e) => {
                 if (e.target.value) {

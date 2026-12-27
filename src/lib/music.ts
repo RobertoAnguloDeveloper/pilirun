@@ -16,7 +16,11 @@ export function resolveBossMusic(track: Track, library: AudioTrack[]): AudioTrac
 }
 export function mergeTracks(builtins: Track[], saved: Track[], scenarios: Track[]): Track[] {
   const merged = new Map(builtins.map((track) => [track.id, track]));
-  for (const track of [...saved, ...scenarios]) merged.set(track.id, track);
+  for(const track of saved){
+    const base=builtins.find(item=>item.id===track.id);
+    merged.set(track.id,base ? {...base, boss:track.boss??base.boss, levelMusicId:track.levelMusicId,bossMusicId:track.bossMusicId} : track);
+  }
+  for(const track of scenarios) if(!merged.has(track.id)) merged.set(track.id,track);
   return [...merged.values()];
 }
 export function validateAudio(track: AudioTrack, blob: Blob) {

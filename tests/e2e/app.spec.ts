@@ -350,7 +350,7 @@ test('PiliRun branding, about panel and portrait race are complete', async ({ pa
 test('scenario editor creates, saves and reloads a playable scenario', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Editor de escenarios', exact: true }).click();
+  await page.getByRole('button', { name: /^(Editor de escenarios|Escenarios)$/ }).first().click();
   const editor = page.getByRole('region', { name: 'Editor de escenarios' });
   await expect(editor).toBeVisible();
   await page.getByLabel('Nombre del escenario').fill('Escenario QA');
@@ -369,7 +369,7 @@ test('scenario editor creates, saves and reloads a playable scenario', async ({ 
 
   await page.reload();
   await expect(page.getByRole('button', { name: playButton })).toBeEnabled({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Editor de escenarios', exact: true }).click();
+  await page.getByRole('button', { name: /^(Editor de escenarios|Escenarios)$/ }).first().click();
   await expect(page.getByRole('button', { name: /Escenario QA/ })).toBeVisible();
 });
 
@@ -390,7 +390,11 @@ test('mobile scenario editor exposes touch panels and saves', async ({ page }) =
   await canvas.click({ position: { x: box!.width * 0.55, y: box!.height * 0.68 } });
   await page.getByRole('button', { name: 'Propiedades', exact: true }).click();
   await expect(page.getByLabel('Posición X')).toBeVisible();
+  await expect(page.locator('.scenario-play')).toBeInViewport({ratio:1});
+  await expect(page.locator('.scenario-save')).toBeInViewport({ratio:1});
+  await page.locator('.scenario-options').click();
   await page.getByLabel('Nombre del escenario').fill('Escenario táctil QA');
+  await page.locator('.scenario-options').click();
   await page.getByRole('button', { name: /Guardar$/ }).click();
   await expect(page.getByText('Escenario guardado en este dispositivo.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
