@@ -85,6 +85,9 @@ self.addEventListener('install', (event) =>
         ),
       ];
       await Promise.all(assets.filter(url=>!urls.includes(url)).map(url=>cache.add(url)));
+      // Activate only after the new offline shell is complete. Installed windows
+      // can otherwise keep an older worker waiting indefinitely.
+      await self.skipWaiting();
     })(),
   ),
 );
@@ -123,7 +126,14 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE);
       if (event.request.mode === 'navigate') {
         if(url.pathname!=='/')return fetch(event.request);
-        return (await cache.match('/')) || fetch(event.request);
+        try {
+          // Keep the server response authoritative, including an expired invitation.
+          return await fetch(event.request, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+        } catch (error) {
+          const offline = await cache.match('/');
+          if (!offline) throw error;
+          return offline;
+        }
       }
       const ignoreSearch = url.pathname.startsWith('/_next/static/');
       const cached = await cache.match(event.request, {ignoreSearch});

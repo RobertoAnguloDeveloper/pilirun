@@ -10,6 +10,9 @@ it('retains successful precache entries when one asset is missing', async () => 
   > = {};
   const stored = new Set<string>();
   const warn = vi.fn();
+  const skipWaiting = vi.fn(() => {
+    expect(stored.has('/_next/static/test.js')).toBe(true);
+  });
   const cache = {
     add: async (url: string) => {
       if (url === '/icon.svg') throw new Error('404');
@@ -19,6 +22,7 @@ it('retains successful precache entries when one asset is missing', async () => 
   };
   runInNewContext(readFileSync('scripts/sw-template.js', 'utf8'), {
     self: {
+      skipWaiting,
       addEventListener: (name: string, handler: (typeof listeners)[string]) => {
         listeners[name] = handler;
       },
@@ -33,6 +37,7 @@ it('retains successful precache entries when one asset is missing', async () => 
     },
   });
   await expect(installation).resolves.toBeUndefined();
+  expect(skipWaiting).toHaveBeenCalledOnce();
   expect(stored.has('/')).toBe(true);
   expect(stored.has('/workers/storage.worker.js')).toBe(true);
   expect(stored.has('/_next/static/test.js')).toBe(true);

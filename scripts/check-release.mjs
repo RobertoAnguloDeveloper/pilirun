@@ -30,6 +30,7 @@ try {
   console.log('OK · autorización y consulta privada de Estrella');
   const story = page.getByRole('button', { name: /Historia y reparto/ });
   await story.waitFor();
+  await page.locator('.arcade-hero-centerpiece.sunrise').waitFor();
   console.log('OK · menú');
   const timer = setInterval(async () => {
     const status = await page.getByRole('status').allTextContents().catch(() => []);
@@ -41,6 +42,30 @@ try {
     clearInterval(timer);
   }
   assert.ok(await page.getByText('Juego listo sin conexión').isVisible(), 'Descarga incompleta');
+  // Simulate an outdated cached document in this isolated browser.
+  await page.evaluate(async () => {
+    const name = (await caches.keys()).find((key) => key.startsWith('pilirun-shell-'));
+    if (!name) throw new Error('No hay caché de PiliRun');
+    const cache = await caches.open(name);
+    const entry = await cache.match('/');
+    if (!entry) throw new Error('No hay portada en caché');
+    await cache.put('/__qa_original', entry);
+    await cache.put('/', new Response('<h1>Portada anterior</h1>', {
+      headers: { 'Content-Type': 'text/html' },
+    }));
+  });
+  await page.reload();
+  await page.locator('.arcade-hero-centerpiece.sunrise').waitFor();
+  await page.evaluate(async () => {
+    const copy = await caches.match('/__qa_original');
+    if (!copy) throw new Error('No hay copia para restaurar');
+    const name = (await caches.keys()).find((key) => key.startsWith('pilirun-shell-'));
+    if (!name) throw new Error('No hay caché para restaurar');
+    const cache = await caches.open(name);
+    await cache.put('/', copy);
+    await cache.delete('/__qa_original');
+  });
+  console.log('OK · una portada antigua en caché no bloquea la nueva versión');
   const hero = page.getByRole('combobox', { name: 'Protagonista' });
   await story.click();
   const initial = await hero.inputValue();

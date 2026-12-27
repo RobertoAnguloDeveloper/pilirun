@@ -32,6 +32,40 @@ it('serves the SQLite worker offline with the VFS query while excluding private 
   expect(await result).toBe('cached script');
 });
 
+it('loads current online navigation, respects authorization and falls back offline', async () => {
+  const origin = 'https://family.example';
+  let dispatch!: (event: object) => void;
+  const offline = new Response('previous complete release');
+  const self = {
+    location: { origin },
+    addEventListener(name: string, handler: typeof dispatch) {
+      if (name === 'fetch') dispatch = handler;
+    },
+  };
+  let online: Response | undefined = new Response('latest release');
+  runInNewContext(readFileSync('scripts/sw-template.js', 'utf8'), {
+    self, URL, AbortSignal,
+    caches: { open: async () => ({ match: async () => offline }) },
+    fetch: async () => {
+      if (!online) throw new TypeError('Network unavailable');
+      return online;
+    },
+  });
+  const navigate = () => {
+    let result!: Promise<Response>;
+    dispatch({
+      request: { url: origin + '/', method: 'GET', mode: 'navigate', headers: new Headers() },
+      respondWith(response: Promise<Response>) { result = response; },
+    });
+    return result;
+  };
+  expect(await navigate()).toBe(online);
+  online = new Response('invite required', { status: 401 });
+  expect((await navigate()).status).toBe(401);
+  online = undefined;
+  expect(await navigate()).toBe(offline);
+});
+
 it.each(['chunks', 'immutable/chunks'])('builds offline paths from %s', (folder) => {
   const cwd = mkdtempSync(join(tmpdir(), 'pili-offline-'));
   try {
